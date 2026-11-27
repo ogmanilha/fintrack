@@ -9,6 +9,9 @@ export interface User {
   currency: string
   billRemindersEnabled: boolean
   notifyDaysBefore: number
+  budgetAlertsEnabled: boolean
+  budgetAlertThreshold: number
+  forecastAlertsEnabled: boolean
   createdAt: string
 }
 
@@ -151,12 +154,23 @@ export interface ApiErrorBody {
 
 export interface AppNotification {
   id: string
-  kind: 'TRANSACTION' | 'CARD_STATEMENT'
-  type: 'BILL_DUE_SOON' | 'BILL_OVERDUE'
+  kind: 'TRANSACTION' | 'CARD_STATEMENT' | 'BUDGET' | 'FORECAST'
+  type: 'BILL_DUE_SOON' | 'BILL_OVERDUE' | 'BUDGET_WARNING' | 'BUDGET_EXCEEDED' | 'BALANCE_FORECAST_NEGATIVE'
   transactionId: string | null
   /** Valor da conta ou restante da fatura */
   amount: number
   statement: { accountId: string; accountName: string; accountColor: string; month: string; label: string; amount: number } | null
+  budget: {
+    id: string
+    month: string
+    categoryName: string
+    categoryColor: string
+    categoryIcon: string
+    limit: number
+    spent: number
+    percentage: number
+  } | null
+  forecast: { date: string; balance: number } | null
   dueDate: string
   daysUntilDue: number
   read: boolean
@@ -176,7 +190,7 @@ export interface AppNotification {
 
 export interface NotificationList {
   unreadCount: number
-  summary: { overdue: { count: number; amount: number }; dueSoon: { count: number; amount: number } }
+  summary: { overdue: { count: number; amount: number }; dueSoon: { count: number; amount: number }; alerts: number }
   items: AppNotification[]
 }
 

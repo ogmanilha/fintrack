@@ -12,6 +12,9 @@ export const updateMeSchema = z.object({
   currency: z.enum(['BRL', 'USD', 'EUR']).optional(),
   billRemindersEnabled: z.boolean().optional(),
   notifyDaysBefore: z.number().int().min(0, 'Mínimo 0').max(30, 'Máximo de 30 dias').optional(),
+  budgetAlertsEnabled: z.boolean().optional(),
+  budgetAlertThreshold: z.number().int().min(50, 'Mínimo de 50%').max(99, 'Máximo de 99%').optional(),
+  forecastAlertsEnabled: z.boolean().optional(),
 });
 
 export const deleteMeSchema = z.object({ password: z.string().min(1, 'Informe a senha') });

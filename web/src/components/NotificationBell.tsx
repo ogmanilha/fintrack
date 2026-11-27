@@ -1,19 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { AlertCircle, Bell, CheckCheck, Clock, CreditCard, Settings } from 'lucide-react'
+import { AlertCircle, ArrowRight, Bell, CheckCheck, Clock, CreditCard, PiggyBank, Settings, TrendingDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useTogglePaid } from '@/hooks/queries'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/format'
-import { dueLabel, notificationAccount, notificationLink, notificationTitle } from '@/lib/notifications'
+import { notificationDetail, notificationLink, notificationTitle } from '@/lib/notifications'
 import type { AppNotification } from '@/lib/types'
 import { Button } from './ui/Button'
 import { Money, Spinner } from './ui/misc'
 
 function NotificationItem({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNotification, pay?: boolean) => void }) {
   const togglePaid = useTogglePaid()
-  const overdue = n.type === 'BILL_OVERDUE'
-  const Icon = n.statement ? CreditCard : overdue ? AlertCircle : Clock
+  const { text, tone } = notificationDetail(n)
+  const danger = tone === 'danger'
+  const Icon = n.statement ? CreditCard : n.budget ? PiggyBank : n.forecast ? TrendingDown : danger ? AlertCircle : Clock
 
   return (
     <li
@@ -24,7 +25,7 @@ function NotificationItem({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNo
       <span
         className={cn(
           'flex h-9 w-9 shrink-0 items-center justify-center rounded-full',
-          overdue ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/15' : 'bg-amber-100 text-amber-600 dark:bg-amber-500/15',
+          danger ? 'bg-rose-100 text-rose-600 dark:bg-rose-500/15' : 'bg-amber-100 text-amber-600 dark:bg-amber-500/15',
         )}
       >
         <Icon className="h-4 w-4" />
@@ -33,16 +34,17 @@ function NotificationItem({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNo
         <button type="button" onClick={() => onOpen(n)} className="block w-full text-left">
           <span className="flex items-baseline justify-between gap-2">
             <span className="truncate text-sm font-medium">{notificationTitle(n)}</span>
-            <Money cents={n.amount} className="shrink-0 text-sm font-semibold" />
+            <Money cents={n.amount} className={cn('shrink-0 text-sm font-semibold', n.amount < 0 && 'text-rose-600')} />
           </span>
-          <span className="block truncate text-xs text-slate-500">
-            <span className={cn('font-medium', overdue ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400')}>
-              {dueLabel(n.daysUntilDue)}
-            </span>{' '}
-            · {notificationAccount(n)}
+          <span className={cn('block truncate text-xs font-medium', danger ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400')}>
+            {text}
           </span>
         </button>
-        {n.statement ? (
+        {n.budget || n.forecast ? (
+          <Button size="sm" variant="ghost" className="-ml-2 mt-1 h-7 px-2 text-xs text-brand-600" onClick={() => onOpen(n)}>
+            <ArrowRight className="h-3.5 w-3.5" /> {n.budget ? 'Ver orçamentos' : 'Ver previsão'}
+          </Button>
+        ) : n.statement ? (
           <Button size="sm" variant="ghost" className="-ml-2 mt-1 h-7 px-2 text-xs text-brand-600" onClick={() => onOpen(n, true)}>
             <CreditCard className="h-3.5 w-3.5" /> Pagar fatura
           </Button>
@@ -92,6 +94,7 @@ export function NotificationBell({ className }: { className?: string }) {
   const unread = data?.unreadCount ?? 0
   const overdue = data?.items.filter((n) => n.type === 'BILL_OVERDUE') ?? []
   const dueSoon = data?.items.filter((n) => n.type === 'BILL_DUE_SOON') ?? []
+  const alerts = data?.items.filter((n) => n.kind === 'BUDGET' || n.kind === 'FORECAST') ?? []
 
   const openNotification = (n: AppNotification, pay = false) => {
     if (!n.read) markRead.mutate(n.id)
@@ -128,7 +131,7 @@ export function NotificationBell({ className }: { className?: string }) {
         >
           <div className="flex items-center justify-between gap-2 border-b border-slate-200 px-4 py-3 dark:border-slate-800">
             <div>
-              <h2 className="font-semibold">Contas a pagar</h2>
+              <h2 className="font-semibold">Notificações</h2>
               {data && data.items.length > 0 && (
                 <p className="text-xs text-slate-500">
                   {data.summary.overdue.count > 0 && (
@@ -141,6 +144,7 @@ export function NotificationBell({ className }: { className?: string }) {
                       {data.summary.dueSoon.count} a vencer · {formatMoney(data.summary.dueSoon.amount)}
                     </span>
                   )}
+                  {data.summary.alerts > 0 && <span className="block">{data.summary.alerts} aviso(s) de orçamento/saldo</span>}
                 </p>
               )}
             </div>
@@ -159,14 +163,15 @@ export function NotificationBell({ className }: { className?: string }) {
             ) : !data?.items.length ? (
               <div className="px-6 py-10 text-center">
                 <p className="text-2xl">🎉</p>
-                <p className="mt-2 font-medium">Nenhuma conta pendente por perto</p>
-                <p className="mt-1 text-sm text-slate-500">Avisaremos quando uma despesa pendente estiver para vencer.</p>
+                <p className="mt-2 font-medium">Nada precisando de atenção</p>
+                <p className="mt-1 text-sm text-slate-500">Avisamos sobre contas a vencer, orçamentos perto do limite e saldo previsto negativo.</p>
               </div>
             ) : (
               <>
                 {[
                   ['Vencidas', overdue],
                   ['A vencer', dueSoon],
+                  ['Avisos', alerts],
                 ].map(([label, list]) =>
                   (list as AppNotification[]).length ? (
                     <section key={label as string}>
@@ -190,7 +195,7 @@ export function NotificationBell({ className }: { className?: string }) {
             onClick={() => setOpen(false)}
             className="flex items-center gap-1.5 border-t border-slate-200 px-4 py-2.5 text-xs font-medium text-slate-500 hover:text-brand-600 dark:border-slate-800"
           >
-            <Settings className="h-3.5 w-3.5" /> Configurar lembretes
+            <Settings className="h-3.5 w-3.5" /> Configurar notificações
           </Link>
         </div>
       )}

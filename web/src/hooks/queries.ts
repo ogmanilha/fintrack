@@ -202,7 +202,7 @@ export const useDeleteGoal = () =>
 /* ---------- Perfil ---------- */
 export const useUpdateProfile = () =>
   useApiMutation(
-    (data: Partial<Pick<User, 'name' | 'currency' | 'billRemindersEnabled' | 'notifyDaysBefore'>>) =>
+    (data: Partial<Pick<User, 'name' | 'currency' | 'billRemindersEnabled' | 'notifyDaysBefore' | 'budgetAlertsEnabled' | 'budgetAlertThreshold' | 'forecastAlertsEnabled'>>) =>
       api.patch<User>('/me', data).then((r) => r.data),
     {
     invalidate: [['me'], ['notifications']],

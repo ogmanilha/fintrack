@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { app, createUser } from './helpers.js';
+/** Estes testes cobrem contas a pagar: o alerta de saldo previsto (testado à parte) fica desligado. */
+async function billsUser() {
+  const u = await createUser();
+  await request(app).patch('/api/me').set(u.auth).send({ forecastAlertsEnabled: false }).expect(200);
+  return u;
+}
+
 import { env } from '../src/config/env.js';
 import { addDaysToDay, todayIn } from '../src/lib/dates.js';
 import { sync } from '../src/modules/notifications/notifications.service.js';
@@ -28,7 +35,7 @@ const getNotifications = (u: User) => request(app).get('/api/notifications').set
 
 describe('Notificações de contas a vencer', () => {
   it('gera alertas para contas vencidas e a vencer dentro da janela', async () => {
-    const u = await createUser();
+    const u = await billsUser();
     await bill(u, 'Aluguel', -3);
     await bill(u, 'Luz', 0);
     await bill(u, 'Internet', 2);
@@ -48,13 +55,13 @@ describe('Notificações de contas a vencer', () => {
       ['Internet', 'BILL_DUE_SOON', 2],
     ]);
     expect(res.body.unreadCount).toBe(3);
-    expect(res.body.summary).toEqual({ overdue: { count: 1, amount: 10000 }, dueSoon: { count: 2, amount: 20000 } });
+    expect(res.body.summary).toEqual({ overdue: { count: 1, amount: 10000 }, dueSoon: { count: 2, amount: 20000 }, alerts: 0 });
     expect(res.body.items[0]).toMatchObject({ read: false, dueDate: day(-3).slice(0, 10), transaction: { account: { name: 'Carteira' }, category: { name: 'Moradia' } } });
     expect(res.body.items[0]).not.toHaveProperty('dedupeKey');
   });
 
   it('é idempotente e remove o alerta quando a conta é paga ou excluída', async () => {
-    const u = await createUser();
+    const u = await billsUser();
     const a = await bill(u, 'Aluguel', 1);
     const b = await bill(u, 'Condomínio', 1);
 
@@ -69,7 +76,7 @@ describe('Notificações de contas a vencer', () => {
   });
 
   it('substitui o alerta quando a conta é reagendada e mantém o estado de leitura de quem não mudou', async () => {
-    const u = await createUser();
+    const u = await billsUser();
     const a = await bill(u, 'Aluguel', 1);
     await bill(u, 'Luz', 2);
 
@@ -86,7 +93,7 @@ describe('Notificações de contas a vencer', () => {
   });
 
   it('respeita as preferências do usuário', async () => {
-    const u = await createUser();
+    const u = await billsUser();
     await bill(u, 'Em 7 dias', 7);
     await bill(u, 'Hoje', 0);
 
@@ -107,8 +114,8 @@ describe('Notificações de contas a vencer', () => {
   });
 
   it('marca como lida individualmente e todas de uma vez, com isolamento entre usuários', async () => {
-    const u = await createUser();
-    const other = await createUser();
+    const u = await billsUser();
+    const other = await billsUser();
     await bill(u, 'A', 0);
     await bill(u, 'B', 1);
     const { body } = await getNotifications(u);

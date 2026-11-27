@@ -32,6 +32,12 @@ enum RuleMatchType {
 enum NotificationType {
   BILL_DUE_SOON
   BILL_OVERDUE
+  /// Orçamento do mês atingiu o limite de alerta (ex.: 80%)
+  BUDGET_WARNING
+  /// Orçamento do mês estourado (100%)
+  BUDGET_EXCEEDED
+  /// Saldo previsto fica negativo nos próximos 30 dias
+  BALANCE_FORECAST_NEGATIVE
 }
 
 enum TransactionType {
@@ -41,17 +47,22 @@ enum TransactionType {
 }
 
 model User {
-  id                   String   @id @default(uuid())
-  name                 String
-  email                String   @unique
-  passwordHash         String
-  currency             String   @default("BRL")
+  id                    String   @id @default(uuid())
+  name                  String
+  email                 String   @unique
+  passwordHash          String
+  currency              String   @default("BRL")
   /// Lembretes de contas a vencer
-  billRemindersEnabled Boolean  @default(true)
+  billRemindersEnabled  Boolean  @default(true)
   /// Com quantos dias de antecedência avisar (0 = só no dia do vencimento)
-  notifyDaysBefore     Int      @default(3)
-  createdAt            DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  notifyDaysBefore      Int      @default(3)
+  /// Alertas de orçamento e percentual que dispara o aviso (o de 100% é sempre enviado)
+  budgetAlertsEnabled   Boolean  @default(true)
+  budgetAlertThreshold  Int      @default(80)
+  /// Alerta quando o saldo previsto (30 dias, só agendados) fica negativo
+  forecastAlertsEnabled Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   accounts          Account[]
   categories        Category[]
@@ -166,8 +177,9 @@ model Budget {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category      Category       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  notifications Notification[]
 
   @@unique([userId, categoryId, month])
   @@index([userId, month])
@@ -199,6 +211,10 @@ model Notification {
   /// Fatura de cartão: cartão e mês de vencimento (YYYY-MM)
   accountId      String?
   statementMonth String?
+  /// Alerta de orçamento
+  budgetId       String?
+  /// Alerta de previsão: saldo previsto no primeiro dia negativo (centavos)
+  amount         Int?
   /// Data de vencimento no momento da geração; se o lançamento for reagendado, a notificação é substituída.
   dueDate        DateTime
   /// Garante uma notificação por (tipo, lançamento, vencimento) mesmo com sincronizações concorrentes.
@@ -211,6 +227,7 @@ model Notification {
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
   account     Account?     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  budget      Budget?      @relation(fields: [budgetId], references: [id], onDelete: Cascade)
 
   @@unique([userId, dedupeKey])
   @@index([userId, readAt])

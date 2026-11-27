@@ -13,7 +13,16 @@ const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', BCRYPT_ROUNDS);
 
 export type PublicUser = Pick<
   User,
-  'id' | 'name' | 'email' | 'currency' | 'billRemindersEnabled' | 'notifyDaysBefore' | 'createdAt'
+  | 'id'
+  | 'name'
+  | 'email'
+  | 'currency'
+  | 'billRemindersEnabled'
+  | 'notifyDaysBefore'
+  | 'budgetAlertsEnabled'
+  | 'budgetAlertThreshold'
+  | 'forecastAlertsEnabled'
+  | 'createdAt'
 >;
 
 export function toPublicUser(user: User): PublicUser {
@@ -24,6 +33,9 @@ export function toPublicUser(user: User): PublicUser {
     currency: user.currency,
     billRemindersEnabled: user.billRemindersEnabled,
     notifyDaysBefore: user.notifyDaysBefore,
+    budgetAlertsEnabled: user.budgetAlertsEnabled,
+    budgetAlertThreshold: user.budgetAlertThreshold,
+    forecastAlertsEnabled: user.forecastAlertsEnabled,
     createdAt: user.createdAt,
   };
 }

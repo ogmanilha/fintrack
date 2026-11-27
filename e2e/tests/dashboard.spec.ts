@@ -11,7 +11,9 @@ test.describe('Dashboard (conta demo)', () => {
     }
     await expect(page.getByRole('heading', { name: 'Evolução dos últimos 6 meses' })).toBeVisible();
     await expect(page.locator('.recharts-surface').first()).toBeVisible();
-    await expect(page.locator('.recharts-area')).toHaveCount(2);
+    const evolution = page.locator('section', { has: page.getByRole('heading', { name: 'Evolução dos últimos 6 meses' }) });
+    await expect(evolution.locator('.recharts-area')).toHaveCount(2);
+    await expect(page.getByTestId('forecast-widget').locator('.recharts-area')).toHaveCount(1);
     await expect(page.locator('.recharts-pie-sector').first()).toBeVisible();
 
     const budgets = page.locator('section', { has: page.getByRole('heading', { name: 'Orçamentos do mês' }) });

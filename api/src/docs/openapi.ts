@@ -87,6 +87,9 @@ const User = registry.register(
     currency: z.enum(['BRL', 'USD', 'EUR']),
     billRemindersEnabled: z.boolean().openapi({ description: 'Lembretes de contas a vencer ativos' }),
     notifyDaysBefore: z.number().int().openapi({ description: 'Dias de antecedência dos lembretes (0 = só no dia)', example: 3 }),
+    budgetAlertsEnabled: z.boolean(),
+    budgetAlertThreshold: z.number().int().openapi({ description: '% do orçamento que dispara o aviso (50–99); 100% sempre avisa', example: 80 }),
+    forecastAlertsEnabled: z.boolean().openapi({ description: 'Avisar quando o saldo previsto (30 dias) ficar negativo' }),
     createdAt: dateTime,
   }),
 );
@@ -398,7 +401,7 @@ path('patch', '/me', {
   tags: ['Perfil'],
   summary: 'Atualizar perfil',
   body: updateMeSchema,
-  example: { name: 'Maria Souza', currency: 'BRL', billRemindersEnabled: true, notifyDaysBefore: 5 },
+  example: { name: 'Maria Souza', currency: 'BRL', billRemindersEnabled: true, notifyDaysBefore: 5, budgetAlertThreshold: 90, forecastAlertsEnabled: true },
   responses: { 200: json(User, 'Perfil atualizado'), 422: errors[422] },
 });
 path('delete', '/me', {
@@ -719,14 +722,30 @@ const NotificationList = registry.register(
     summary: z.object({
       overdue: z.object({ count: z.number().int(), amount: cents }),
       dueSoon: z.object({ count: z.number().int(), amount: cents }),
+      alerts: z.number().int().openapi({ description: 'Avisos de orçamento e de saldo previsto' }),
     }),
     items: z.array(
       z.object({
         id: uuid,
-        type: z.enum(['BILL_DUE_SOON', 'BILL_OVERDUE']),
-        kind: z.enum(['TRANSACTION', 'CARD_STATEMENT']).openapi({ description: 'Conta pendente ou fatura de cartão' }),
+        type: z.enum(['BILL_DUE_SOON', 'BILL_OVERDUE', 'BUDGET_WARNING', 'BUDGET_EXCEEDED', 'BALANCE_FORECAST_NEGATIVE']),
+        kind: z.enum(['TRANSACTION', 'CARD_STATEMENT', 'BUDGET', 'FORECAST']).openapi({
+          description: 'Conta pendente, fatura de cartão, orçamento do mês ou saldo previsto negativo',
+        }),
         transactionId: uuid.nullable(),
-        amount: cents.openapi({ description: 'Valor da conta ou restante da fatura' }),
+        amount: cents.openapi({ description: 'Valor da conta, restante da fatura, gasto do orçamento ou saldo previsto' }),
+        budget: z
+          .object({
+            id: uuid,
+            month: z.string(),
+            categoryName: z.string(),
+            categoryColor: z.string(),
+            categoryIcon: z.string(),
+            limit: cents,
+            spent: cents,
+            percentage: z.number(),
+          })
+          .nullable(),
+        forecast: z.object({ date: z.string(), balance: cents }).nullable(),
         statement: z
           .object({ accountId: uuid, accountName: z.string(), accountColor: z.string(), month: z.string(), label: z.string(), amount: cents })
           .nullable(),
@@ -752,11 +771,12 @@ const NotificationList = registry.register(
 
 path('get', '/notifications', {
   tags: ['Notificações'],
-  summary: 'Contas vencidas e a vencer',
+  summary: 'Contas a vencer e avisos',
   description:
     'Atualiza e devolve os alertas gerados a partir das **despesas pendentes**: vencidas (até 90 dias) e que vencem nos ' +
     'próximos `notifyDaysBefore` dias (preferência do usuário em `PATCH /me`). Alertas somem sozinhos quando a conta é paga, ' +
-    'excluída ou reagendada. "Hoje" segue o fuso `APP_TIMEZONE` do servidor.',
+    'excluída ou reagendada. Também avisa quando um orçamento do mês atinge `budgetAlertThreshold` (ou estoura) e quando ' +
+    'o saldo previsto para os próximos 30 dias (só agendados) fica negativo. "Hoje" segue o fuso `APP_TIMEZONE` do servidor.',
   responses: { 200: json(NotificationList, 'Notificações ordenadas por vencimento') },
 });
 path('post', '/notifications/{id}/read', {

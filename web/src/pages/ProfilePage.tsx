@@ -203,23 +203,32 @@ function NotificationSettings() {
   const update = useUpdateProfile()
   const [enabled, setEnabled] = useState(user?.billRemindersEnabled ?? true)
   const [days, setDays] = useState(user?.notifyDaysBefore ?? 3)
+  const [budgetAlerts, setBudgetAlerts] = useState(user?.budgetAlertsEnabled ?? true)
+  const [threshold, setThreshold] = useState(user?.budgetAlertThreshold ?? 80)
+  const [forecastAlerts, setForecastAlerts] = useState(user?.forecastAlertsEnabled ?? true)
   useEffect(() => {
     if (window.location.hash === '#notificacoes') document.getElementById('notificacoes')?.scrollIntoView()
   }, [])
 
   const save = async () => {
-    const updated = await update.mutateAsync({ billRemindersEnabled: enabled, notifyDaysBefore: days })
+    const updated = await update.mutateAsync({
+      billRemindersEnabled: enabled,
+      notifyDaysBefore: days,
+      budgetAlertsEnabled: budgetAlerts,
+      budgetAlertThreshold: threshold,
+      forecastAlertsEnabled: forecastAlerts,
+    })
     setUser(updated)
   }
 
   return (
     <section id="notificacoes" className="card scroll-mt-6 p-6">
       <h2 className="mb-1 font-semibold">Notificações</h2>
-      <p className="mb-4 text-sm text-slate-500">Lembretes de despesas pendentes (contas a pagar) perto do vencimento.</p>
+      <p className="mb-4 text-sm text-slate-500">Escolha o que aparece no sino (e no push, se ativado).</p>
       <div className="space-y-4">
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
-          Lembrar de contas a vencer
+          Lembrar de contas e faturas a vencer
         </label>
         <Field label="Avisar com antecedência de" htmlFor="notify-days" className="max-w-xs">
           <Select id="notify-days" value={days} disabled={!enabled} onChange={(e) => setDays(Number(e.target.value))}>
@@ -230,6 +239,37 @@ function NotificationSettings() {
             ))}
           </Select>
         </Field>
+        <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={budgetAlerts} onChange={(e) => setBudgetAlerts(e.target.checked)} />
+            Avisar sobre orçamentos do mês
+          </label>
+          <Field label="Avisar quando o gasto chegar a" htmlFor="budget-threshold" className="max-w-xs" hint="Ao estourar (100%) você também é avisado.">
+            <Select id="budget-threshold" value={threshold} disabled={!budgetAlerts} onChange={(e) => setThreshold(Number(e.target.value))}>
+              {[50, 60, 70, 80, 90, 95].map((p) => (
+                <option key={p} value={p}>
+                  {p}% do limite
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+
+        <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-brand-600"
+              checked={forecastAlerts}
+              onChange={(e) => setForecastAlerts(e.target.checked)}
+            />
+            <span>
+              Avisar se o saldo previsto ficar negativo
+              <span className="block text-xs text-slate-500">Considera o que está agendado para os próximos 30 dias.</span>
+            </span>
+          </label>
+        </div>
+
         <Button loading={update.isPending} onClick={save}>
           Salvar preferências
         </Button>

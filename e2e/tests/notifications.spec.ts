@@ -1,6 +1,11 @@
 import type { Page } from '@playwright/test';
 import { dayIso, expect, money, test, type TestUser } from './fixtures';
 
+/** Estes testes cobrem contas a pagar: o alerta de saldo previsto (testado em alerts.spec) fica desligado. */
+async function billsOnly(user: TestUser) {
+  await user.api.updateMe({ forecastAlertsEnabled: false });
+}
+
 async function bill(user: TestUser, description: string, offset: number) {
   await user.api.createTransaction({
     type: 'EXPENSE', description, amount: 15000, date: dayIso(offset), paid: false,
@@ -14,6 +19,7 @@ const badge = (page: Page) => page.getByTestId('notification-badge').locator('vi
 
 test.describe('Notificações de contas a vencer', () => {
   test('mostra contas vencidas e a vencer, marca como paga e como lidas', async ({ page, user }) => {
+    await billsOnly(user);
     await bill(user, 'Aluguel', -2);
     await bill(user, 'Internet', 1);
     await bill(user, 'Fora da janela', 10);
@@ -51,6 +57,7 @@ test.describe('Notificações de contas a vencer', () => {
   });
 
   test('fecha o painel com Esc e clique fora', async ({ page, user }) => {
+    await billsOnly(user);
     await bill(user, 'Luz', 0);
     await page.goto('/');
     await bell(page).click();
@@ -64,12 +71,13 @@ test.describe('Notificações de contas a vencer', () => {
   });
 
   test('respeita as preferências do perfil', async ({ page, user }) => {
+    await billsOnly(user);
     await bill(user, 'Daqui a 10 dias', 10);
     await page.goto('/');
     await expect(badge(page)).toHaveCount(0);
     await bell(page).click();
-    await expect(panel(page)).toContainText('Nenhuma conta pendente por perto');
-    await panel(page).getByRole('link', { name: 'Configurar lembretes' }).click();
+    await expect(panel(page)).toContainText('Nada precisando de atenção');
+    await panel(page).getByRole('link', { name: 'Configurar notificações' }).click();
 
     await expect(page).toHaveURL(/\/profile#notificacoes/);
     await page.getByLabel('Avisar com antecedência de').selectOption('15');
@@ -77,17 +85,18 @@ test.describe('Notificações de contas a vencer', () => {
     await expect(page.getByText('Perfil atualizado')).toBeVisible();
     await expect(badge(page)).toHaveText('1');
 
-    await page.getByLabel('Lembrar de contas a vencer').uncheck();
+    await page.getByLabel('Lembrar de contas e faturas a vencer').uncheck();
     await expect(page.getByLabel('Avisar com antecedência de')).toBeDisabled();
     await page.getByRole('button', { name: 'Salvar preferências' }).click();
     await expect(badge(page)).toHaveCount(0);
 
     // Preferência persiste
     await page.reload();
-    await expect(page.getByLabel('Lembrar de contas a vencer')).not.toBeChecked();
+    await expect(page.getByLabel('Lembrar de contas e faturas a vencer')).not.toBeChecked();
   });
 
   test('envia notificação do navegador uma única vez por conta', async ({ page, user }) => {
+    await billsOnly(user);
     // Substitui a API de notificações para registrar as chamadas
     await page.addInitScript(() => {
       // Sem PushManager, o app usa as notificações do navegador com a aba aberta

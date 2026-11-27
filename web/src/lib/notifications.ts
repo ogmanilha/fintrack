@@ -10,9 +10,13 @@ export function dueLabel(daysUntilDue: number) {
   return `Vence em ${daysUntilDue} dias`
 }
 
-/** Título curto do alerta: descrição da conta ou "Fatura <cartão> (<mês>)". */
+const ddmm = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`
+
+/** Título curto do alerta. */
 export function notificationTitle(n: AppNotification) {
   if (n.statement) return `Fatura ${n.statement.accountName} · ${n.statement.label}`
+  if (n.budget) return `Orçamento de ${n.budget.categoryName}`
+  if (n.forecast) return 'Saldo previsto negativo'
   const t = n.transaction!
   const installment = t.installments && !t.description.includes(`(${t.installment}/`) ? ` (${t.installment}/${t.installments})` : ''
   return t.description + installment
@@ -20,13 +24,33 @@ export function notificationTitle(n: AppNotification) {
 
 export const notificationAccount = (n: AppNotification) => n.statement?.accountName ?? n.transaction?.account.name ?? ''
 
+/** Linha de detalhe e tom (cor) do alerta. */
+export function notificationDetail(n: AppNotification): { text: string; tone: 'danger' | 'warning' } {
+  if (n.budget) {
+    const b = n.budget
+    return n.type === 'BUDGET_EXCEEDED'
+      ? { text: `Estourado · ${b.percentage.toLocaleString('pt-BR')}% de ${formatMoney(b.limit)}`, tone: 'danger' }
+      : { text: `${b.percentage.toLocaleString('pt-BR')}% de ${formatMoney(b.limit)} usados`, tone: 'warning' }
+  }
+  if (n.forecast) return { text: `Fica negativo em ${ddmm(n.forecast.date)}`, tone: 'danger' }
+  return {
+    text: `${dueLabel(n.daysUntilDue)} · ${notificationAccount(n)}`,
+    tone: n.type === 'BILL_OVERDUE' ? 'danger' : 'warning',
+  }
+}
+
 /** Para onde levar o usuário ao abrir o alerta. */
 export function notificationLink(n: AppNotification, pay = false) {
   if (n.statement) return `/accounts/${n.statement.accountId}/faturas?mes=${n.statement.month}${pay ? '&pagar=1' : ''}`
+  if (n.budget) return '/budgets'
+  if (n.forecast) return '/forecast?dias=30'
   return `/transactions?month=${n.dueDate.slice(0, 7)}&search=${encodeURIComponent(n.transaction!.description)}`
 }
 
 export function notificationText(n: AppNotification) {
+  if (n.budget || n.forecast) {
+    return { title: notificationTitle(n), body: notificationDetail(n).text + (n.forecast ? ` (${formatMoney(n.forecast.balance)})` : '') }
+  }
   return {
     title: `${notificationTitle(n)} — ${dueLabel(n.daysUntilDue).toLowerCase()}`,
     body: `${formatMoney(n.amount)} · ${notificationAccount(n)}`,

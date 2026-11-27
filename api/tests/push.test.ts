@@ -5,6 +5,13 @@ const sendNotification = vi.fn();
 vi.mock('web-push', () => ({ default: { setVapidDetails: vi.fn(), sendNotification } }));
 
 const { app, createUser } = await import('./helpers.js');
+/** Estes testes cobrem contas a pagar: o alerta de saldo previsto (testado à parte) fica desligado. */
+async function billsUser() {
+  const u = await createUser();
+  await request(app).patch('/api/me').set(u.auth).send({ forecastAlertsEnabled: false }).expect(200);
+  return u;
+}
+
 const { prisma } = await import('../src/lib/prisma.js');
 const { deliverPendingPushes } = await import('../src/modules/notifications/notifications.service.js');
 const { addDaysToDay, todayIn } = await import('../src/lib/dates.js');
@@ -36,14 +43,14 @@ beforeEach(() => {
 
 describe('Web Push', () => {
   it('expõe a chave pública', async () => {
-    const u = await createUser();
+    const u = await billsUser();
     const res = await request(app).get('/api/push/public-key').set(u.auth).expect(200);
     expect(res.body).toEqual({ enabled: true, publicKey: env.VAPID_PUBLIC_KEY });
   });
 
   it('registra, lista, transfere e remove assinaturas', async () => {
-    const u = await createUser();
-    const other = await createUser();
+    const u = await billsUser();
+    const other = await billsUser();
     const s = sub();
     await request(app).post('/api/push/subscriptions').set(u.auth).send(s).expect(201);
     await request(app).post('/api/push/subscriptions').set(u.auth).send(s).expect(201); // idempotente
@@ -63,7 +70,7 @@ describe('Web Push', () => {
   });
 
   it('envia teste para todos os dispositivos e remove assinaturas expiradas', async () => {
-    const u = await createUser();
+    const u = await billsUser();
     await request(app).post('/api/push/test').set(u.auth).expect(422);
 
     const [a, b] = [sub(1), sub(2)];
@@ -84,7 +91,7 @@ describe('Web Push', () => {
   });
 
   it('entrega alertas pendentes uma única vez', async () => {
-    const u = await createUser();
+    const u = await billsUser();
     await bill(u, 'Aluguel', 1);
     await bill(u, 'Internet', -2);
     await request(app).post('/api/push/subscriptions').set(u.auth).send(sub()).expect(201);
@@ -103,7 +110,7 @@ describe('Web Push', () => {
   });
 
   it('não marca como enviado quando nenhum dispositivo recebeu', async () => {
-    const u = await createUser();
+    const u = await billsUser();
     await bill(u, 'Luz', 0);
     await request(app).post('/api/push/subscriptions').set(u.auth).send(sub()).expect(201);
     sendNotification.mockRejectedValue(Object.assign(new Error('timeout'), { statusCode: undefined }));
@@ -114,7 +121,7 @@ describe('Web Push', () => {
   });
 
   it('agrupa em um resumo quando há muitos alertas e ignora os já lidos', async () => {
-    const u = await createUser();
+    const u = await billsUser();
     for (const [i, d] of ['A', 'B', 'C', 'D', 'E'].entries()) await bill(u, d, i - 2);
     await request(app).post('/api/push/subscriptions').set(u.auth).send(sub()).expect(201);
     const list = await request(app).get('/api/notifications').set(u.auth);
@@ -123,8 +130,8 @@ describe('Web Push', () => {
     await deliverPendingPushes();
     expect(sendNotification).toHaveBeenCalledTimes(1);
     expect(JSON.parse(sendNotification.mock.calls[0][1])).toMatchObject({
-      title: 'FinTrack — contas a pagar',
-      body: '4 contas precisam de atenção (1 vencida(s)).',
+      title: 'FinTrack — itens que precisam de atenção',
+      body: '4 alertas · 1 conta(s) vencida(s).',
       tag: 'ft-summary',
     });
   });
