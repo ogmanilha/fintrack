@@ -6,7 +6,11 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 
 [![CI](https://github.com/ogmanilha/fintrack/actions/workflows/ci.yml/badge.svg)](https://github.com/ogmanilha/fintrack/actions/workflows/ci.yml)
 
-> **Conta demo:** `demo@fintrack.dev` / `demo1234` (após rodar o seed) — ou clique em **“Entrar com conta demo”** na tela de login.
+### 🌐 [Acesse a demo pública → fintrack-1g37.onrender.com](https://fintrack-1g37.onrender.com)
+
+Clique em **“Entrar com conta demo”** na tela de login (ou use `demo@fintrack.dev` / `demo1234`). A conta demo é recriada a cada reinício do serviço, então fique à vontade para mexer. Plano gratuito: depois de um tempo sem acesso, o primeiro carregamento pode levar ~1 minuto.
+
+> Rodando localmente, a mesma conta demo é criada pelo seed.
 
 ---
 
