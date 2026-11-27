@@ -10,6 +10,8 @@ export const userRoutes = Router();
 export const updateMeSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   currency: z.enum(['BRL', 'USD', 'EUR']).optional(),
+  billRemindersEnabled: z.boolean().optional(),
+  notifyDaysBefore: z.number().int().min(0, 'Mínimo 0').max(30, 'Máximo de 30 dias').optional(),
 });
 
 export const deleteMeSchema = z.object({ password: z.string().min(1, 'Informe a senha') });

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -7,6 +7,9 @@ import { useAuth } from '@/contexts/AuthContext'
 import { useChangePassword, useUpdateProfile } from '@/hooks/queries'
 import { api, getErrorMessage } from '@/lib/api'
 import { formatDate } from '@/lib/format'
+import {
+  browserNotificationsSupported, isBrowserNotifyEnabled, setBrowserNotifyEnabled,
+} from '@/lib/notifications'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/misc'
@@ -19,6 +22,90 @@ const passwordSchema = z
     confirm: z.string(),
   })
   .refine((d) => d.newPassword === d.confirm, { message: 'As senhas não conferem', path: ['confirm'] })
+
+const DAY_OPTIONS = [0, 1, 2, 3, 5, 7, 10, 15, 30]
+
+function NotificationSettings() {
+  const { user, setUser } = useAuth()
+  const update = useUpdateProfile()
+  const [enabled, setEnabled] = useState(user?.billRemindersEnabled ?? true)
+  const [days, setDays] = useState(user?.notifyDaysBefore ?? 3)
+  const supported = browserNotificationsSupported()
+  const [browser, setBrowser] = useState(() => supported && isBrowserNotifyEnabled() && Notification.permission === 'granted')
+  const denied = supported && Notification.permission === 'denied'
+
+  useEffect(() => {
+    if (window.location.hash === '#notificacoes') document.getElementById('notificacoes')?.scrollIntoView()
+  }, [])
+
+  const save = async () => {
+    const updated = await update.mutateAsync({ billRemindersEnabled: enabled, notifyDaysBefore: days })
+    setUser(updated)
+  }
+
+  const toggleBrowser = async (on: boolean) => {
+    if (!on) {
+      setBrowserNotifyEnabled(false)
+      setBrowser(false)
+      return
+    }
+    const permission = await Notification.requestPermission()
+    if (permission === 'granted') {
+      setBrowserNotifyEnabled(true)
+      setBrowser(true)
+      new Notification('FinTrack', { body: 'Notificações ativadas neste navegador.', icon: '/favicon.svg' })
+    } else {
+      toast.error('Permissão negada pelo navegador')
+    }
+  }
+
+  return (
+    <section id="notificacoes" className="card scroll-mt-6 p-6">
+      <h2 className="mb-1 font-semibold">Notificações</h2>
+      <p className="mb-4 text-sm text-slate-500">Lembretes de despesas pendentes (contas a pagar) perto do vencimento.</p>
+      <div className="space-y-4">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" className="h-4 w-4 accent-brand-600" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+          Lembrar de contas a vencer
+        </label>
+        <Field label="Avisar com antecedência de" htmlFor="notify-days" className="max-w-xs">
+          <Select id="notify-days" value={days} disabled={!enabled} onChange={(e) => setDays(Number(e.target.value))}>
+            {DAY_OPTIONS.map((d) => (
+              <option key={d} value={d}>
+                {d === 0 ? 'Só no dia do vencimento' : d === 1 ? '1 dia' : `${d} dias`}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Button loading={update.isPending} onClick={save}>
+          Salvar preferências
+        </Button>
+
+        <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 accent-brand-600"
+              checked={browser}
+              disabled={!supported || denied}
+              onChange={(e) => toggleBrowser(e.target.checked)}
+            />
+            <span>
+              Notificações do navegador neste dispositivo
+              <span className="block text-xs text-slate-500">
+                {!supported
+                  ? 'Seu navegador não suporta notificações.'
+                  : denied
+                    ? 'Bloqueadas nas configurações do navegador para este site.'
+                    : 'Exibidas enquanto o FinTrack estiver aberto em alguma aba.'}
+              </span>
+            </span>
+          </label>
+        </div>
+      </div>
+    </section>
+  )
+}
 
 export default function ProfilePage() {
   const { user, setUser, logout } = useAuth()
@@ -98,6 +185,8 @@ export default function ProfilePage() {
             <Button type="submit" loading={changePassword.isPending}>Alterar senha</Button>
           </form>
         </section>
+
+        <NotificationSettings />
 
         <section className="card border-rose-200 p-6 dark:border-rose-900/50">
           <h2 className="font-semibold text-rose-600">Zona de perigo</h2>

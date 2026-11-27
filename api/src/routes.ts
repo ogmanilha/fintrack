@@ -11,6 +11,7 @@ import { budgetRoutes } from './modules/budgets/budgets.routes.js';
 import { goalRoutes } from './modules/goals/goals.routes.js';
 import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { importRoutes } from './modules/imports/imports.routes.js';
+import { notificationRoutes } from './modules/notifications/notifications.routes.js';
 
 export const routes = Router();
 
@@ -42,3 +43,4 @@ routes.use('/budgets', budgetRoutes);
 routes.use('/goals', goalRoutes);
 routes.use('/dashboard', dashboardRoutes);
 routes.use('/imports', importRoutes);
+routes.use('/notifications', notificationRoutes);

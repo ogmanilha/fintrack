@@ -3,7 +3,7 @@ import { prisma } from '../src/lib/prisma.js';
 
 beforeEach(async () => {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "Transaction", "Budget", "Goal", "Category", "Account", "RefreshToken", "User" CASCADE',
+    'TRUNCATE TABLE "Notification", "Transaction", "Budget", "Goal", "Category", "Account", "RefreshToken", "User" CASCADE',
   );
 });
 

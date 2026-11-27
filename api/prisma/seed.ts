@@ -85,6 +85,15 @@ async function main() {
     }
   }
 
+  // Contas pendentes perto de hoje, para a demo exibir notificações de vencimento
+  const fromToday = (days: number) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days, 12));
+  rows.push(
+    { userId: user.id, type: 'EXPENSE', description: 'IPVA (parcela 3/3)', amount: 48760, date: fromToday(-3), accountId: corrente.id, categoryId: cat('Outras despesas'), paid: false },
+    { userId: user.id, type: 'EXPENSE', description: 'Seguro do carro', amount: 21490, date: fromToday(0), accountId: corrente.id, categoryId: cat('Outras despesas'), paid: false },
+    { userId: user.id, type: 'EXPENSE', description: 'Conta de água', amount: 9870, date: fromToday(2), accountId: corrente.id, categoryId: cat('Moradia'), paid: false },
+  );
+
   await prisma.transaction.createMany({ data: rows });
 
   const month = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`;

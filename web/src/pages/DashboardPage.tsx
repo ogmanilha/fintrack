@@ -3,9 +3,9 @@ import { Link } from 'react-router'
 import {
   Area, AreaChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
-import { ArrowDownRight, ArrowUpRight, CalendarClock, Clock, Plus, Scale, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { AlertCircle, ArrowDownRight, ArrowUpRight, CalendarClock, Clock, Plus, Scale, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
-import { useDashboard } from '@/hooks/queries'
+import { useDashboard, useNotifications } from '@/hooks/queries'
 import { currentMonth, formatMoney, monthLabel, percentChange } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import type { Transaction } from '@/lib/types'
@@ -71,6 +71,44 @@ function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: 
   )
 }
 
+/** Aviso de contas vencidas (ou vencendo) no topo do dashboard. */
+function BillsAlert() {
+  const { data } = useNotifications()
+  if (!data) return null
+  const { overdue, dueSoon } = data.summary
+  if (!overdue.count && !dueSoon.count) return null
+
+  const isOverdue = overdue.count > 0
+  return (
+    <div
+      role="alert"
+      className={cn(
+        'mb-6 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-3 text-sm',
+        isOverdue
+          ? 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/50 dark:bg-rose-500/10 dark:text-rose-300'
+          : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/50 dark:bg-amber-500/10 dark:text-amber-300',
+      )}
+    >
+      {isOverdue ? <AlertCircle className="h-5 w-5 shrink-0" /> : <Clock className="h-5 w-5 shrink-0" />}
+      <p className="flex-1">
+        {isOverdue ? (
+          <>
+            Você tem <strong>{overdue.count} conta(s) vencida(s)</strong> somando <strong>{formatMoney(overdue.amount)}</strong>
+            {dueSoon.count > 0 && <> e mais {dueSoon.count} vencendo nos próximos dias</>}.
+          </>
+        ) : (
+          <>
+            <strong>{dueSoon.count} conta(s)</strong> vencem nos próximos dias, somando <strong>{formatMoney(dueSoon.amount)}</strong>.
+          </>
+        )}
+      </p>
+      <Link to="/transactions?month=all&type=EXPENSE&paid=false&sort=date&order=asc" className="font-semibold underline-offset-4 hover:underline">
+        Ver contas
+      </Link>
+    </div>
+  )
+}
+
 function Section({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
     <section className={cn('card min-w-0 p-5', className)}>
@@ -116,6 +154,8 @@ export default function DashboardPage() {
           </>
         }
       />
+
+      <BillsAlert />
 
       {isLoading || !data ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

@@ -32,3 +32,19 @@ export function addMonths(date: Date, months: number): Date {
     Date.UTC(year, month, Math.min(day, lastDay), date.getUTCHours(), date.getUTCMinutes()),
   );
 }
+
+/** Data de hoje (YYYY-MM-DD) no fuso informado. */
+export function todayIn(timeZone: string, now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+/** Soma dias a uma data YYYY-MM-DD. */
+export function addDaysToDay(day: string, days: number): string {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** Diferença em dias entre duas datas YYYY-MM-DD (b - a). */
+export function diffDays(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}

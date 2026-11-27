@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, getErrorMessage } from '@/lib/api'
-import type { Account, Budget, Category, CategoryType, Dashboard, Goal, Paginated, Transaction, User } from '@/lib/types'
+import type { Account, Budget, Category, CategoryType, Dashboard, Goal, NotificationList, Paginated, Transaction, User } from '@/lib/types'
 
 /** Mutação padrão: invalida as chaves afetadas e exibe toast de sucesso/erro. */
 function useApiMutation<TVars, TData = unknown>(
@@ -22,7 +22,7 @@ function useApiMutation<TVars, TData = unknown>(
 }
 
 // Tudo que altera lançamentos afeta saldos, dashboard e orçamentos
-const FINANCIAL = [['transactions'], ['accounts'], ['dashboard'], ['budgets'], ['categories']]
+const FINANCIAL = [['transactions'], ['accounts'], ['dashboard'], ['budgets'], ['categories'], ['notifications']]
 
 /* ---------- Dashboard ---------- */
 export const useDashboard = (month: string) =>
@@ -201,10 +201,14 @@ export const useDeleteGoal = () =>
 
 /* ---------- Perfil ---------- */
 export const useUpdateProfile = () =>
-  useApiMutation((data: Partial<Pick<User, 'name' | 'currency'>>) => api.patch<User>('/me', data).then((r) => r.data), {
-    invalidate: [['me']],
+  useApiMutation(
+    (data: Partial<Pick<User, 'name' | 'currency' | 'billRemindersEnabled' | 'notifyDaysBefore'>>) =>
+      api.patch<User>('/me', data).then((r) => r.data),
+    {
+    invalidate: [['me'], ['notifications']],
     success: 'Perfil atualizado',
-  })
+  },
+  )
 
 export const useChangePassword = () =>
   useApiMutation(
@@ -264,3 +268,18 @@ export const useImportCommit = () =>
         `${d.imported} lançamento(s) importado(s)` + (d.skipped ? ` · ${d.skipped} já existiam e foram ignorados` : ''),
     },
   )
+
+/* ---------- Notificações ---------- */
+export const useNotifications = () =>
+  useQuery({
+    queryKey: ['notifications'],
+    queryFn: () => api.get<NotificationList>('/notifications').then((r) => r.data),
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  })
+
+export const useMarkNotificationRead = () =>
+  useApiMutation((id: string) => api.post(`/notifications/${id}/read`), { invalidate: [['notifications']] })
+
+export const useMarkAllNotificationsRead = () =>
+  useApiMutation(() => api.post('/notifications/read-all'), { invalidate: [['notifications']] })

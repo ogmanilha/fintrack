@@ -13,6 +13,10 @@ const envSchema = z.object({
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
   /** Máximo de requisições de login/cadastro por IP a cada 15 min. */
   AUTH_RATE_LIMIT: z.coerce.number().int().positive().optional(),
+  /** Fuso usado para decidir o que "vence hoje". */
+  APP_TIMEZONE: z.string().default('America/Sao_Paulo'),
+  /** Intervalo do job que atualiza as notificações (minutos; 0 desliga). */
+  NOTIFICATIONS_JOB_MINUTES: z.coerce.number().int().min(0).default(60),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   /** Força o atributo Secure do cookie de refresh. Padrão: true em produção. */
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),

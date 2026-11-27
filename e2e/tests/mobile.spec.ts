@@ -37,3 +37,13 @@ test('importa extrato pelo celular @mobile', async ({ page }) => {
   await page.getByRole('button', { name: 'Importar 3 lançamento(s)' }).click();
   await expect(page.getByRole('heading', { name: '3 lançamento(s) importado(s)' })).toBeVisible();
 });
+
+test('sino de notificações no cabeçalho do celular @mobile', async ({ page }) => {
+  await loginAsDemo(page);
+  await page.getByRole('button', { name: /^Notificações/ }).click();
+  const panel = page.getByRole('dialog', { name: 'Notificações' });
+  await expect(panel.getByTestId('notification-item')).toHaveCount(3);
+  const box = await panel.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+});

@@ -80,6 +80,8 @@ const User = registry.register(
     name: z.string().openapi({ example: 'Maria Silva' }),
     email: z.string().email().openapi({ example: 'maria@exemplo.com' }),
     currency: z.enum(['BRL', 'USD', 'EUR']),
+    billRemindersEnabled: z.boolean().openapi({ description: 'Lembretes de contas a vencer ativos' }),
+    notifyDaysBefore: z.number().int().openapi({ description: 'Dias de antecedência dos lembretes (0 = só no dia)', example: 3 }),
     createdAt: dateTime,
   }),
 );
@@ -358,7 +360,7 @@ path('patch', '/me', {
   tags: ['Perfil'],
   summary: 'Atualizar perfil',
   body: updateMeSchema,
-  example: { name: 'Maria Souza', currency: 'BRL' },
+  example: { name: 'Maria Souza', currency: 'BRL', billRemindersEnabled: true, notifyDaysBefore: 5 },
   responses: { 200: json(User, 'Perfil atualizado'), 422: errors[422] },
 });
 path('delete', '/me', {
@@ -667,6 +669,61 @@ path('post', '/imports/commit', {
   },
 });
 
+// Notificações
+const NotificationList = registry.register(
+  'NotificationList',
+  z.object({
+    unreadCount: z.number().int(),
+    summary: z.object({
+      overdue: z.object({ count: z.number().int(), amount: cents }),
+      dueSoon: z.object({ count: z.number().int(), amount: cents }),
+    }),
+    items: z.array(
+      z.object({
+        id: uuid,
+        type: z.enum(['BILL_DUE_SOON', 'BILL_OVERDUE']),
+        transactionId: uuid,
+        dueDate: z.string().openapi({ example: '2026-11-30' }),
+        daysUntilDue: z.number().int().openapi({ description: 'Negativo = vencida há N dias; 0 = vence hoje', example: 3 }),
+        read: z.boolean(),
+        readAt: dateTime.nullable(),
+        createdAt: dateTime,
+        transaction: z.object({
+          id: uuid,
+          description: z.string().openapi({ example: 'Aluguel' }),
+          amount: cents,
+          date: z.string(),
+          installment: z.number().int().nullable(),
+          installments: z.number().int().nullable(),
+          account: ref,
+          category: ref.extend({ icon: z.string() }).nullable(),
+        }),
+      }),
+    ),
+  }),
+);
+
+path('get', '/notifications', {
+  tags: ['Notificações'],
+  summary: 'Contas vencidas e a vencer',
+  description:
+    'Atualiza e devolve os alertas gerados a partir das **despesas pendentes**: vencidas (até 90 dias) e que vencem nos ' +
+    'próximos `notifyDaysBefore` dias (preferência do usuário em `PATCH /me`). Alertas somem sozinhos quando a conta é paga, ' +
+    'excluída ou reagendada. "Hoje" segue o fuso `APP_TIMEZONE` do servidor.',
+  responses: { 200: json(NotificationList, 'Notificações ordenadas por vencimento') },
+});
+path('post', '/notifications/{id}/read', {
+  tags: ['Notificações'],
+  summary: 'Marcar como lida',
+  params: idParam,
+  responses: { ...noContent, 404: errors[404] },
+});
+path('post', '/notifications/read-all', {
+  tags: ['Notificações'],
+  summary: 'Marcar todas como lidas',
+  responses: { 200: json(z.object({ updated: z.number().int() }), 'Quantidade marcada', { updated: 3 }) },
+});
+
 /* ------------------------------------------------------------------ */
 
 let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
@@ -693,6 +750,7 @@ export function getOpenApiDocument() {
       { name: 'Categorias' },
       { name: 'Lançamentos' },
       { name: 'Importação' },
+      { name: 'Notificações' },
       { name: 'Orçamentos' },
       { name: 'Metas' },
       { name: 'Sistema' },

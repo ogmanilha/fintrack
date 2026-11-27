@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import {
   ArrowLeftRight, BookOpen, Goal, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Sun, Tags, Upload, User as UserIcon, Wallet, X,
@@ -6,6 +6,9 @@ import {
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
 import { cn } from '@/lib/cn'
+import { useNotifications } from '@/hooks/queries'
+import { showBrowserNotifications } from '@/lib/notifications'
+import { NotificationBell } from '@/components/NotificationBell'
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -26,7 +29,7 @@ export function Logo() {
   )
 }
 
-function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
+function Sidebar({ onNavigate, showBell }: { onNavigate?: () => void; showBell?: boolean }) {
   const { user, logout } = useAuth()
   const { theme, toggle } = useTheme()
 
@@ -40,8 +43,9 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="flex h-full flex-col gap-6 p-4">
-      <div className="px-2 pt-1">
+      <div className="flex items-center justify-between pt-1 pl-2">
         <Logo />
+        {showBell && <NotificationBell />}
       </div>
       <nav className="flex flex-1 flex-col gap-1" aria-label="Principal">
         {NAV.map(({ to, label, icon: Icon, end }) => (
@@ -75,19 +79,28 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
 
 export function AppLayout() {
   const [open, setOpen] = useState(false)
+  const { data: notifications } = useNotifications()
+
+  // Avisa pelo navegador (se o usuário ativou no Perfil) quando surgem contas a vencer
+  useEffect(() => {
+    if (notifications) showBrowserNotifications(notifications.items)
+  }, [notifications])
 
   return (
     <div className="min-h-screen lg:pl-64">
-      <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
-        <Sidebar />
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-slate-200 bg-white lg:block dark:border-slate-800 dark:bg-slate-900">
+        <Sidebar showBell />
       </aside>
 
       {/* Mobile */}
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur lg:hidden dark:border-slate-800 dark:bg-slate-900/90">
         <Logo />
-        <button type="button" onClick={() => setOpen(true)} className="rounded-md p-2" aria-label="Abrir menu">
-          <Menu className="h-5 w-5" />
-        </button>
+        <div className="flex items-center gap-1">
+          <NotificationBell />
+          <button type="button" onClick={() => setOpen(true)} className="rounded-md p-2" aria-label="Abrir menu">
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
       </header>
       {open && (
         <div className="fixed inset-0 z-40 lg:hidden">

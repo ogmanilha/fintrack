@@ -1,6 +1,6 @@
 # 💰 FinTrack
 
-Sistema completo de **gestão financeira pessoal**: contas, categorias, lançamentos (com parcelamento e recorrência), transferências, **importação de extratos OFX/CSV**, orçamentos mensais, metas de economia e dashboard com gráficos.
+Sistema completo de **gestão financeira pessoal**: contas, categorias, lançamentos (com parcelamento e recorrência), transferências, **importação de extratos OFX/CSV**, **notificações de contas a vencer**, orçamentos mensais, metas de economia e dashboard com gráficos.
 
 Projeto full-stack em **TypeScript** — API REST em Node.js/Express com PostgreSQL e frontend em React.
 
@@ -16,6 +16,7 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 | **Dashboard** | Saldo total, receitas/despesas do mês com variação vs. mês anterior, evolução de 6 meses, despesas por categoria (donut), últimos lançamentos, pendentes, progresso dos orçamentos e saldo por conta. |
 | **Lançamentos** | Receitas, despesas e transferências entre contas. **Parcelamento** (divide o total, distribuindo centavos) e **repetição mensal**. Status pago/pendente, filtros (mês, tipo, conta, categoria, situação, busca), ordenação, paginação, filtros na URL e **exportação CSV** (compatível com Excel). |
 | **Importação de extratos** | **OFX** (1.x SGML e 2.x XML, conta e cartão) e **CSV** com detecção automática de separador, cabeçalho e colunas (valor único ou débito/crédito), formatos de data e valor brasileiros e americanos, arquivos em UTF-8 ou windows-1252. Prévia editável com **categoria sugerida** (pelo seu histórico e por palavras-chave), detecção de **duplicados** e reimportação segura — o mesmo arquivo nunca duplica lançamentos. Mapeamento manual de colunas quando o CSV não é reconhecido. |
+| **Notificações** | Alertas de **contas a vencer e vencidas** (despesas pendentes) com sino e contador de não lidas, painel com "Marcar como pago", aviso no dashboard e **notificações do navegador** opcionais. Antecedência configurável (0–30 dias) no perfil. Os alertas somem sozinhos quando a conta é paga, excluída ou reagendada. |
 | **Contas** | Corrente, poupança, cartão, dinheiro, investimento. Saldo calculado a partir do saldo inicial + lançamentos efetivados. Arquivamento. |
 | **Categorias** | Receita/despesa com cor e ícone. 13 categorias padrão criadas no cadastro. |
 | **Orçamentos** | Limite mensal por categoria de despesa, com gasto, restante e percentual. Copiar orçamentos do mês anterior. |
@@ -68,6 +69,7 @@ fintrack/
 │   │   │   ├── goals/
 │   │   │   ├── dashboard/
 │   │   │   ├── imports/         #   parsers.ts → CSV/OFX (funções puras)
+│   │   │   ├── notifications/   #   sincronização idempotente + job periódico
 │   │   │   └── users/
 │   │   ├── app.ts               # Montagem do Express (testável sem subir servidor)
 │   │   └── server.ts            # Bootstrap + graceful shutdown
@@ -94,6 +96,7 @@ fintrack/
 - **Erros padronizados**: `{ "error": { "code", "message", "details?" } }` com 401/404/409/422 adequados.
 - **Proteção contra CSV injection** na exportação.
 - **Importação idempotente** — cada linha importada guarda um `externalId` (FITID do OFX ou hash da linha do CSV) com restrição única por conta; reenviar o mesmo extrato não duplica nada, mesmo em requisições concorrentes.
+- **Notificações derivadas, não duplicadas** — são recalculadas a partir das despesas pendentes (a cada consulta e por um job de hora em hora) com chave única por lançamento e vencimento; o texto ("vence amanhã") é calculado na leitura, então nunca fica desatualizado. "Hoje" segue o fuso `APP_TIMEZONE`.
 - **Prévia sem efeitos colaterais** — o arquivo é lido e analisado sem gravar; só o que o usuário confirma é salvo.
 - **Documentação como código** — a especificação OpenAPI reaproveita os schemas Zod das rotas; um teste valida o documento contra a especificação OpenAPI e garante que os exemplos funcionam.
 
@@ -209,6 +212,8 @@ Base: `/api` · Autenticação: `Authorization: Bearer <accessToken>` · Valores
 | `POST` | `/goals/:id/contribute` | Aporte (`amount > 0`) ou resgate (`amount < 0`) |
 | `POST` | `/imports/preview` | Lê um extrato CSV/OFX (como texto) e devolve a prévia com categorias sugeridas e duplicados |
 | `POST` | `/imports/commit` | Grava os lançamentos confirmados (ignora os já importados) |
+| `GET` | `/notifications` | Contas vencidas e a vencer, com resumo e contador de não lidas |
+| `POST` | `/notifications/{id}/read` · `/notifications/read-all` | Marcar como lida(s) |
 | `GET` | `/dashboard?month=` | Visão geral do mês |
 | `GET` | `/dashboard/evolution?month=&months=` | Série mensal de receitas/despesas |
 | `GET` | `/dashboard/expenses-by-category?month=` | Despesas agrupadas por categoria |
@@ -223,23 +228,24 @@ curl -X POST http://localhost:3333/api/transactions \
 
 ## 🧪 Testes
 
-**API — 75 testes** (integração com banco real + unitários dos parsers): cobrindo: cadastro/login/validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários, CRUD de contas e categorias, cálculo de saldo com transferências e pendentes, regras de negócio dos lançamentos, parcelamento (incluindo 31/jan → 28/fev e distribuição de centavos), filtros/paginação/ordenação, exportação CSV, orçamentos, metas, dashboard a documentação (especificação OpenAPI válida, segurança das rotas e exemplos executáveis) e a importação: 40 casos de parsing (valores, datas, aspas, extratos de diferentes bancos, OFX SGML/XML), prévia, sugestão de categorias, duplicados, reimportação idempotente, mapeamento manual, validações e limites de tamanho.
+**API — 81 testes** (integração com banco real + unitários dos parsers): cobrindo: cadastro/login/validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários, CRUD de contas e categorias, cálculo de saldo com transferências e pendentes, regras de negócio dos lançamentos, parcelamento (incluindo 31/jan → 28/fev e distribuição de centavos), filtros/paginação/ordenação, exportação CSV, orçamentos, metas, dashboard a documentação (especificação OpenAPI válida, segurança das rotas e exemplos executáveis) e a importação: 40 casos de parsing (valores, datas, aspas, extratos de diferentes bancos, OFX SGML/XML), prévia, sugestão de categorias, duplicados, reimportação idempotente, mapeamento manual, validações e limites de tamanho; e as notificações: janela de antecedência, vencidas, contas pagas/excluídas/reagendadas, idempotência com sincronizações concorrentes, preferências, leitura e fuso horário.
 
-**End-to-end (Playwright) — 37 testes:**
+**End-to-end (Playwright) — 42 testes:**
 - **Autenticação:** cadastro, validação de formulário, login, erro de senha, sessão mantida após recarregar, logout, proteção de rotas e 404
 - **Dashboard:** indicadores, gráficos, orçamentos, navegação entre meses, tema escuro persistente e link para o Swagger
 - **Lançamentos:** criação pelo dashboard, validação, parcelamento com exclusão da série, filtros e busca refletidos na URL, edição, alternância de situação, ordenação e download do CSV
 - **Contas e categorias:** saldos após transferência, transferência para a própria conta bloqueada, arquivamento, exclusão e categoria nova usada num lançamento
 - **Orçamentos e metas:** percentual gasto, alerta de limite estourado, cópia do mês anterior, aportes, resgate inválido e meta concluída
 - **Importação:** OFX com revisão (editar descrição, trocar categoria, desmarcar) e reenvio sem duplicar; CSV com mapeamento manual de colunas; fatura de cartão com inversão de sinais; arquivo em windows-1252; avisos de linhas ignoradas
+- **Notificações:** contador no sino, aviso no dashboard, pagar pela notificação, marcar como lidas, abrir o lançamento, fechar com Esc/clique fora, preferências de antecedência e notificações do navegador sem repetição
 - **Perfil:** troca de nome, troca de senha e exclusão de conta
-- **Mobile (Pixel 7):** sem rolagem horizontal em nenhuma página, menu lateral, lista no lugar da tabela e importação pelo celular
+- **Mobile (Pixel 7):** sem rolagem horizontal em nenhuma página, menu lateral, lista no lugar da tabela, importação pelo celular e painel de notificações
 
 No CI, o job E2E roda depois dos jobs da API e do frontend.
 
 ## 🗺️ Próximos passos (ideias)
 
-- Notificações de contas a vencer
+- Lembretes por e-mail (resumo diário) e push com service worker
 - Relatórios anuais e comparativos
 
 ## 📄 Licença

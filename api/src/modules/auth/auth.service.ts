@@ -11,10 +11,21 @@ import type { LoginInput, RegisterInput } from './auth.schemas.js';
 const BCRYPT_ROUNDS = env.NODE_ENV === 'test' ? 4 : 10;
 const DUMMY_HASH = bcrypt.hashSync('dummy-password-for-timing', BCRYPT_ROUNDS);
 
-export type PublicUser = Pick<User, 'id' | 'name' | 'email' | 'currency' | 'createdAt'>;
+export type PublicUser = Pick<
+  User,
+  'id' | 'name' | 'email' | 'currency' | 'billRemindersEnabled' | 'notifyDaysBefore' | 'createdAt'
+>;
 
 export function toPublicUser(user: User): PublicUser {
-  return { id: user.id, name: user.name, email: user.email, currency: user.currency, createdAt: user.createdAt };
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    currency: user.currency,
+    billRemindersEnabled: user.billRemindersEnabled,
+    notifyDaysBefore: user.notifyDaysBefore,
+    createdAt: user.createdAt,
+  };
 }
 
 export function hashPassword(password: string) {

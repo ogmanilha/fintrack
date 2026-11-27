@@ -7,6 +7,8 @@ export interface User {
   name: string
   email: string
   currency: string
+  billRemindersEnabled: boolean
+  notifyDaysBefore: number
   createdAt: string
 }
 
@@ -102,4 +104,31 @@ export interface Dashboard {
 
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: { path: string; message: string }[] }
+}
+
+export interface AppNotification {
+  id: string
+  type: 'BILL_DUE_SOON' | 'BILL_OVERDUE'
+  transactionId: string
+  dueDate: string
+  daysUntilDue: number
+  read: boolean
+  readAt: string | null
+  createdAt: string
+  transaction: {
+    id: string
+    description: string
+    amount: number
+    date: string
+    installment: number | null
+    installments: number | null
+    account: { id: string; name: string; color: string }
+    category: { id: string; name: string; color: string; icon: string } | null
+  }
+}
+
+export interface NotificationList {
+  unreadCount: number
+  summary: { overdue: { count: number; amount: number }; dueSoon: { count: number; amount: number } }
+  items: AppNotification[]
 }

@@ -74,6 +74,12 @@ export function todayIso() {
   return `${local}T12:00:00.000Z`;
 }
 
+/** Data relativa a hoje (no fuso do navegador/servidor), ao meio-dia UTC. */
+export function dayIso(offset: number) {
+  const [y, m, d] = todayIso().slice(0, 10).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + offset, 12)).toISOString();
+}
+
 export function currentMonth() {
   return todayIso().slice(0, 7);
 }
