@@ -1,0 +1,213 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { api, getErrorMessage } from '@/lib/api'
+import type { Account, Budget, Category, CategoryType, Dashboard, Goal, Paginated, Transaction, User } from '@/lib/types'
+
+/** Mutação padrão: invalida as chaves afetadas e exibe toast de sucesso/erro. */
+function useApiMutation<TVars, TData = unknown>(
+  fn: (vars: TVars) => Promise<TData>,
+  opts: { invalidate: string[][]; success?: string | ((data: TData) => string) },
+) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: (data) => {
+      opts.invalidate.forEach((queryKey) => qc.invalidateQueries({ queryKey }))
+      if (opts.success) toast.success(typeof opts.success === 'function' ? opts.success(data) : opts.success)
+    },
+    onError: (err) => {
+      toast.error(getErrorMessage(err))
+    },
+  })
+}
+
+// Tudo que altera lançamentos afeta saldos, dashboard e orçamentos
+const FINANCIAL = [['transactions'], ['accounts'], ['dashboard'], ['budgets'], ['categories']]
+
+/* ---------- Dashboard ---------- */
+export const useDashboard = (month: string) =>
+  useQuery({
+    queryKey: ['dashboard', month],
+    queryFn: () => api.get<Dashboard>('/dashboard', { params: { month } }).then((r) => r.data),
+    placeholderData: keepPreviousData,
+  })
+
+export const useEvolution = (month: string, months: number) =>
+  useQuery({
+    queryKey: ['dashboard', 'evolution', month, months],
+    queryFn: () =>
+      api.get<Dashboard['evolution']>('/dashboard/evolution', { params: { month, months } }).then((r) => r.data),
+    placeholderData: keepPreviousData,
+  })
+
+/* ---------- Contas ---------- */
+export const useAccounts = (includeArchived = false) =>
+  useQuery({
+    queryKey: ['accounts', { includeArchived }],
+    queryFn: () => api.get<Account[]>('/accounts', { params: { includeArchived } }).then((r) => r.data),
+  })
+
+export type AccountInput = Pick<Account, 'name' | 'type' | 'initialBalance' | 'color'>
+
+export const useSaveAccount = () =>
+  useApiMutation(
+    ({ id, ...data }: Partial<AccountInput & { archived: boolean }> & { id?: string }) =>
+      (id ? api.patch(`/accounts/${id}`, data) : api.post('/accounts', data)).then((r) => r.data),
+    { invalidate: FINANCIAL, success: 'Conta salva' },
+  )
+
+export const useDeleteAccount = () =>
+  useApiMutation((id: string) => api.delete(`/accounts/${id}`), { invalidate: FINANCIAL, success: 'Conta excluída' })
+
+/* ---------- Categorias ---------- */
+export const useCategories = (type?: CategoryType) =>
+  useQuery({
+    queryKey: ['categories', { type }],
+    queryFn: () => api.get<Category[]>('/categories', { params: { type } }).then((r) => r.data),
+  })
+
+export type CategoryInput = Pick<Category, 'name' | 'type' | 'color' | 'icon'>
+
+export const useSaveCategory = () =>
+  useApiMutation(
+    ({ id, type, ...data }: Partial<CategoryInput> & { id?: string }) =>
+      (id ? api.patch(`/categories/${id}`, data) : api.post('/categories', { ...data, type })).then((r) => r.data),
+    { invalidate: FINANCIAL, success: 'Categoria salva' },
+  )
+
+export const useDeleteCategory = () =>
+  useApiMutation((id: string) => api.delete(`/categories/${id}`), {
+    invalidate: FINANCIAL,
+    success: 'Categoria excluída',
+  })
+
+/* ---------- Lançamentos ---------- */
+export interface TransactionFilters {
+  page?: number
+  pageSize?: number
+  month?: string
+  type?: string
+  accountId?: string
+  categoryId?: string
+  paid?: string
+  search?: string
+  sort?: string
+  order?: string
+}
+
+export function cleanParams<T extends object>(params: T) {
+  return Object.fromEntries(Object.entries(params).filter(([, v]) => v !== '' && v !== undefined && v !== null))
+}
+
+export const useTransactions = (filters: TransactionFilters) =>
+  useQuery({
+    queryKey: ['transactions', filters],
+    queryFn: () =>
+      api.get<Paginated<Transaction>>('/transactions', { params: cleanParams(filters) }).then((r) => r.data),
+    placeholderData: keepPreviousData,
+  })
+
+export interface TransactionInput {
+  type: Transaction['type']
+  description: string
+  amount: number
+  date: string
+  paid: boolean
+  notes?: string | null
+  accountId: string
+  destinationAccountId?: string | null
+  categoryId?: string | null
+  recurrence?: { mode: 'REPEAT' | 'INSTALLMENTS'; count: number } | null
+}
+
+export const useSaveTransaction = () =>
+  useApiMutation(
+    ({ id, recurrence, ...data }: TransactionInput & { id?: string }) =>
+      (id ? api.patch(`/transactions/${id}`, data) : api.post('/transactions', { ...data, recurrence })).then(
+        (r) => r.data,
+      ),
+    {
+      invalidate: FINANCIAL,
+      success: (data) => (Array.isArray(data) && data.length > 1 ? `${data.length} lançamentos criados` : 'Lançamento salvo'),
+    },
+  )
+
+export const useTogglePaid = () =>
+  useApiMutation(
+    ({ id, paid }: { id: string; paid: boolean }) => api.patch(`/transactions/${id}`, { paid }).then((r) => r.data),
+    { invalidate: FINANCIAL },
+  )
+
+export const useDeleteTransaction = () =>
+  useApiMutation(
+    ({ id, scope }: { id: string; scope: 'single' | 'series' }) =>
+      api.delete<{ deleted: number }>(`/transactions/${id}`, { params: { scope } }).then((r) => r.data),
+    {
+      invalidate: FINANCIAL,
+      success: (d) => (d.deleted > 1 ? `${d.deleted} lançamentos excluídos` : 'Lançamento excluído'),
+    },
+  )
+
+/* ---------- Orçamentos ---------- */
+export const useBudgets = (month: string) =>
+  useQuery({
+    queryKey: ['budgets', month],
+    queryFn: () => api.get<Budget[]>('/budgets', { params: { month } }).then((r) => r.data),
+  })
+
+export const useSaveBudget = () =>
+  useApiMutation(
+    (data: { categoryId: string; month: string; amount: number }) => api.post('/budgets', data).then((r) => r.data),
+    { invalidate: [['budgets'], ['dashboard']], success: 'Orçamento salvo' },
+  )
+
+export const useDeleteBudget = () =>
+  useApiMutation((id: string) => api.delete(`/budgets/${id}`), {
+    invalidate: [['budgets'], ['dashboard']],
+    success: 'Orçamento removido',
+  })
+
+export const useCopyBudgets = () =>
+  useApiMutation(
+    (data: { from: string; to: string }) => api.post<{ copied: number }>('/budgets/copy', data).then((r) => r.data),
+    {
+      invalidate: [['budgets'], ['dashboard']],
+      success: (d) => (d.copied ? `${d.copied} orçamento(s) copiado(s)` : 'Nenhum orçamento novo para copiar'),
+    },
+  )
+
+/* ---------- Metas ---------- */
+export const useGoals = () =>
+  useQuery({ queryKey: ['goals'], queryFn: () => api.get<Goal[]>('/goals').then((r) => r.data) })
+
+export type GoalInput = { name: string; targetAmount: number; savedAmount?: number; deadline: string | null; color: string }
+
+export const useSaveGoal = () =>
+  useApiMutation(
+    ({ id, ...data }: GoalInput & { id?: string }) =>
+      (id ? api.patch(`/goals/${id}`, data) : api.post('/goals', data)).then((r) => r.data),
+    { invalidate: [['goals']], success: 'Meta salva' },
+  )
+
+export const useContributeGoal = () =>
+  useApiMutation(
+    ({ id, amount }: { id: string; amount: number }) =>
+      api.post<Goal>(`/goals/${id}/contribute`, { amount }).then((r) => r.data),
+    { invalidate: [['goals']], success: (g) => (g.completed ? '🎉 Meta concluída!' : 'Valor atualizado') },
+  )
+
+export const useDeleteGoal = () =>
+  useApiMutation((id: string) => api.delete(`/goals/${id}`), { invalidate: [['goals']], success: 'Meta excluída' })
+
+/* ---------- Perfil ---------- */
+export const useUpdateProfile = () =>
+  useApiMutation((data: Partial<Pick<User, 'name' | 'currency'>>) => api.patch<User>('/me', data).then((r) => r.data), {
+    invalidate: [['me']],
+    success: 'Perfil atualizado',
+  })
+
+export const useChangePassword = () =>
+  useApiMutation(
+    (data: { currentPassword: string; newPassword: string }) => api.post('/auth/password', data),
+    { invalidate: [], success: 'Senha alterada. Outras sessões foram encerradas.' },
+  )

@@ -1,0 +1,14 @@
+{
+  "name": "fintrack",
+  "private": true,
+  "description": "Sistema de gestão financeira pessoal — API Node.js + frontend React",
+  "scripts": {
+    "setup": "npm ci --prefix api && npm ci --prefix web && cp -n api/.env.example api/.env || true",
+    "db:migrate": "npm run db:deploy --prefix api",
+    "db:seed": "npm run db:seed --prefix api",
+    "dev:api": "npm run dev --prefix api",
+    "dev:web": "npm run dev --prefix web",
+    "test": "npm test --prefix api",
+    "build": "npm run build --prefix api && npm run build --prefix web"
+  }
+}

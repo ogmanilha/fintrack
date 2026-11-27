@@ -1,0 +1,36 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { validate } from '../../middlewares/validate.js';
+import { prisma } from '../../lib/prisma.js';
+import { NotFoundError, UnauthorizedError } from '../../lib/errors.js';
+import { toPublicUser, verifyPassword } from '../auth/auth.service.js';
+
+export const userRoutes = Router();
+
+const updateMeSchema = z.object({
+  name: z.string().trim().min(2).max(80).optional(),
+  currency: z.enum(['BRL', 'USD', 'EUR']).optional(),
+});
+
+const deleteMeSchema = z.object({ password: z.string().min(1, 'Informe a senha') });
+
+userRoutes.get('/', async (req, res) => {
+  const user = await prisma.user.findUnique({ where: { id: req.userId } });
+  if (!user) throw new NotFoundError('Usuário');
+  res.json(toPublicUser(user));
+});
+
+userRoutes.patch('/', validate({ body: updateMeSchema }), async (req, res) => {
+  const user = await prisma.user.update({ where: { id: req.userId }, data: res.locals.body });
+  res.json(toPublicUser(user));
+});
+
+userRoutes.delete('/', validate({ body: deleteMeSchema }), async (req, res) => {
+  const user = await prisma.user.findUnique({ where: { id: req.userId } });
+  if (!user) throw new NotFoundError('Usuário');
+  if (!(await verifyPassword(res.locals.body.password, user.passwordHash))) {
+    throw new UnauthorizedError('Senha incorreta');
+  }
+  await prisma.user.delete({ where: { id: req.userId } });
+  res.status(204).end();
+});

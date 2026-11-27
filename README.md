@@ -1,0 +1,194 @@
+# 💰 FinTrack
+
+Sistema completo de **gestão financeira pessoal**: contas, categorias, lançamentos (com parcelamento e recorrência), transferências, orçamentos mensais, metas de economia e dashboard com gráficos.
+
+Projeto full-stack em **TypeScript** — API REST em Node.js/Express com PostgreSQL e frontend em React.
+
+> **Conta demo:** `demo@fintrack.dev` / `demo1234` (após rodar o seed) — ou clique em **“Entrar com conta demo”** na tela de login.
+
+---
+
+## ✨ Funcionalidades
+
+| Módulo | O que faz |
+|---|---|
+| **Autenticação** | Cadastro, login, logout, troca de senha e exclusão de conta. JWT de acesso (15 min, em memória) + refresh token **rotativo** em cookie `httpOnly`, com detecção de reuso (revoga todas as sessões). |
+| **Dashboard** | Saldo total, receitas/despesas do mês com variação vs. mês anterior, evolução de 6 meses, despesas por categoria (donut), últimos lançamentos, pendentes, progresso dos orçamentos e saldo por conta. |
+| **Lançamentos** | Receitas, despesas e transferências entre contas. **Parcelamento** (divide o total, distribuindo centavos) e **repetição mensal**. Status pago/pendente, filtros (mês, tipo, conta, categoria, situação, busca), ordenação, paginação, filtros na URL e **exportação CSV** (compatível com Excel). |
+| **Contas** | Corrente, poupança, cartão, dinheiro, investimento. Saldo calculado a partir do saldo inicial + lançamentos efetivados. Arquivamento. |
+| **Categorias** | Receita/despesa com cor e ícone. 13 categorias padrão criadas no cadastro. |
+| **Orçamentos** | Limite mensal por categoria de despesa, com gasto, restante e percentual. Copiar orçamentos do mês anterior. |
+| **Metas** | Valor alvo, prazo, aportes e resgates, progresso e quanto guardar por mês para cumprir o prazo. |
+| **Perfil** | Nome, moeda (BRL/USD/EUR), senha, exclusão de conta. |
+| **UX** | Tema claro/escuro, layout responsivo (mobile e desktop), skeletons, toasts, modais acessíveis (`<dialog>` nativo), máscara monetária. |
+
+## 🧱 Stack
+
+**Backend** (`/api`)
+- Node.js 22 · Express 5 · TypeScript
+- PostgreSQL 16 · Prisma ORM
+- Zod (validação de env, body, query e params)
+- JWT + bcrypt · Helmet · CORS · rate limiting nas rotas de auth
+- Vitest + Supertest (testes de integração com banco real)
+
+**Frontend** (`/web`)
+- React 19 · Vite · TypeScript
+- Tailwind CSS v4
+- TanStack Query (cache, invalidação, paginação) · React Router
+- React Hook Form + Zod · Recharts · Lucide · Sonner
+
+**Infra**
+- Docker Compose (Postgres + API + Nginx servindo o SPA e fazendo proxy de `/api`)
+- GitHub Actions (typecheck, testes, lint e build)
+
+## 🏗️ Arquitetura
+
+```
+fintrack/
+├── api/
+│   ├── prisma/
+│   │   ├── schema.prisma        # Modelo de dados
+│   │   ├── migrations/
+│   │   └── seed.ts              # Usuário demo com 6 meses de histórico
+│   ├── src/
+│   │   ├── config/env.ts        # Variáveis de ambiente validadas com Zod
+│   │   ├── lib/                 # prisma, erros, datas, schemas comuns
+│   │   ├── middlewares/         # auth (JWT), validate (Zod), error-handler
+│   │   ├── modules/             # Um diretório por domínio
+│   │   │   ├── auth/            #   *.schemas.ts  → validação
+│   │   │   ├── accounts/        #   *.service.ts  → regras de negócio
+│   │   │   ├── categories/      #   *.routes.ts   → HTTP
+│   │   │   ├── transactions/
+│   │   │   ├── budgets/
+│   │   │   ├── goals/
+│   │   │   ├── dashboard/
+│   │   │   └── users/
+│   │   ├── app.ts               # Montagem do Express (testável sem subir servidor)
+│   │   └── server.ts            # Bootstrap + graceful shutdown
+│   └── tests/                   # Testes de integração
+└── web/
+    └── src/
+        ├── components/          # UI reutilizável, layout, formulário de lançamento
+        ├── contexts/            # Auth e tema
+        ├── hooks/queries.ts     # Hooks do TanStack Query por recurso
+        ├── lib/                 # Cliente HTTP (refresh automático), formatação, tipos
+        └── pages/               # Uma página por rota (code-splitting com lazy)
+```
+
+### Decisões técnicas
+
+- **Dinheiro em centavos (`Int`)** — evita erros de ponto flutuante; a UI converte na exibição.
+- **Datas em UTC** — lançamentos são gravados ao meio-dia UTC para não “mudar de dia” por fuso.
+- **Saldo calculado, não armazenado** — derivado por agregação (`groupBy`), sem risco de dessincronizar.
+- **Multi-tenant por `userId`** — todo acesso filtra pelo dono; recursos de outro usuário retornam 404.
+- **Refresh token opaco**, armazenado como HMAC-SHA256 no banco; rotação a cada uso e revogação em cascata ao detectar reuso.
+- **Erros padronizados**: `{ "error": { "code", "message", "details?" } }` com 401/404/409/422 adequados.
+- **Proteção contra CSV injection** na exportação.
+
+## 🚀 Como rodar
+
+### Opção 1 — Docker (mais simples)
+
+```bash
+docker compose up --build
+```
+
+Em outro terminal, popule os dados de demonstração:
+
+```bash
+docker compose exec api npx tsx prisma/seed.ts
+```
+
+Acesse **http://localhost:8080**.
+
+### Opção 2 — Local
+
+Pré-requisitos: Node.js 22+ e PostgreSQL 16 (ou só o banco via `docker compose up db`). Crie o usuário/banco `finance` (senha `finance`) ou ajuste `DATABASE_URL` em `api/.env`.
+
+```bash
+npm run setup
+```
+
+```bash
+npm run db:migrate && npm run db:seed
+```
+
+Em dois terminais:
+
+```bash
+npm run dev:api
+```
+
+```bash
+npm run dev:web
+```
+
+Acesse **http://localhost:5173** (o Vite faz proxy de `/api` para `http://localhost:3333`).
+
+### Testes
+
+Os testes usam o banco `finance_test` (configurado em `api/.env.test`):
+
+```bash
+createdb -U finance finance_test
+```
+
+```bash
+npm test
+```
+
+## 📡 API
+
+Base: `/api` · Autenticação: `Authorization: Bearer <accessToken>` · Valores em **centavos**.
+
+| Método | Rota | Descrição |
+|---|---|---|
+| `GET` | `/health` | Health check |
+| `POST` | `/auth/register` | Cadastro (cria categorias e conta padrão) |
+| `POST` | `/auth/login` | Login |
+| `POST` | `/auth/refresh` | Novo access token (cookie de refresh) |
+| `POST` | `/auth/logout` | Revoga o refresh token |
+| `POST` | `/auth/password` | Troca de senha (encerra outras sessões) |
+| `GET` `PATCH` `DELETE` | `/me` | Perfil / excluir conta (`{ password }`) |
+| `GET` `POST` | `/accounts` | Listar (`?includeArchived=true`) / criar |
+| `GET` `PATCH` `DELETE` | `/accounts/:id` | Detalhe com saldo / editar / excluir |
+| `GET` `POST` | `/categories` | Listar (`?type=INCOME\|EXPENSE`) / criar |
+| `PATCH` `DELETE` | `/categories/:id` | Editar / excluir |
+| `GET` | `/transactions` | Lista paginada + resumo. Filtros: `page`, `pageSize`, `month=YYYY-MM`, `from`, `to`, `type`, `accountId`, `categoryId`, `paid`, `search`, `sort`, `order` |
+| `GET` | `/transactions/export` | CSV com os mesmos filtros |
+| `POST` | `/transactions` | Criar (opcional `recurrence: { mode: "REPEAT"\|"INSTALLMENTS", count }`) |
+| `GET` `PATCH` | `/transactions/:id` | Detalhe / editar |
+| `DELETE` | `/transactions/:id?scope=single\|series` | Excluir um ou a série inteira |
+| `GET` `POST` | `/budgets` | Listar do mês (`?month=`) / criar ou atualizar (upsert) |
+| `POST` | `/budgets/copy` | Copiar `{ from, to }` |
+| `PATCH` `DELETE` | `/budgets/:id` | Editar / remover |
+| `GET` `POST` | `/goals` | Listar / criar |
+| `PATCH` `DELETE` | `/goals/:id` | Editar / excluir |
+| `POST` | `/goals/:id/contribute` | Aporte (`amount > 0`) ou resgate (`amount < 0`) |
+| `GET` | `/dashboard?month=` | Visão geral do mês |
+| `GET` | `/dashboard/evolution?month=&months=` | Série mensal de receitas/despesas |
+| `GET` | `/dashboard/expenses-by-category?month=` | Despesas agrupadas por categoria |
+
+Exemplo:
+
+```bash
+curl -X POST http://localhost:3333/api/transactions \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"type":"EXPENSE","description":"Notebook","amount":450000,"date":"2026-01-10","accountId":"…","categoryId":"…","recurrence":{"mode":"INSTALLMENTS","count":10}}'
+```
+
+## 🧪 Testes
+
+24 testes de integração cobrindo: cadastro/login/validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários, CRUD de contas e categorias, cálculo de saldo com transferências e pendentes, regras de negócio dos lançamentos, parcelamento (incluindo 31/jan → 28/fev e distribuição de centavos), filtros/paginação/ordenação, exportação CSV, orçamentos, metas e dashboard.
+
+## 🗺️ Próximos passos (ideias)
+
+- Documentação OpenAPI/Swagger gerada a partir dos schemas Zod
+- Importação de extratos (CSV/OFX)
+- Testes E2E com Playwright no CI
+- Notificações de contas a vencer
+- Relatórios anuais e comparativos
+
+## 📄 Licença
+
+MIT

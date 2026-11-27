@@ -1,0 +1,26 @@
+import { config } from 'dotenv';
+import { z } from 'zod';
+
+config({ path: process.env.NODE_ENV === 'test' ? '.env.test' : '.env', quiet: true });
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().default(3333),
+  DATABASE_URL: z.string().url(),
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET deve ter ao menos 32 caracteres'),
+  JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET deve ter ao menos 32 caracteres'),
+  ACCESS_TOKEN_TTL: z.string().default('15m'),
+  REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  CORS_ORIGIN: z.string().default('http://localhost:5173'),
+  /** Força o atributo Secure do cookie de refresh. Padrão: true em produção. */
+  COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  console.error('❌ Variáveis de ambiente inválidas:', parsed.error.flatten().fieldErrors);
+  process.exit(1);
+}
+
+export const env = parsed.data;
