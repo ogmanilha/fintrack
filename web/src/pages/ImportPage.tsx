@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
 import axios from 'axios'
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, FileUp, RotateCcw, Upload, Wallet, Wand2 } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, FileUp, Landmark, RotateCcw, Upload, Wallet, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   useAccounts, useCategories, useImportCommit, useImportPreview,
@@ -353,6 +353,18 @@ export default function ImportPage() {
           )
         }
       />
+
+      {!preview && !mappingRequest && !result && (
+        <Link
+          to="/banks"
+          className="mb-6 flex items-center gap-3 rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-sm text-brand-800 transition hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200"
+        >
+          <Landmark className="h-5 w-5 shrink-0" />
+          <span>
+            <strong>Cansou de exportar arquivo?</strong> Conecte o banco e os lançamentos chegam sozinhos.
+          </span>
+        </Link>
+      )}
 
       {result && (
         <section className="card mb-6 p-6">

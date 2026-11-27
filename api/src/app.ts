@@ -14,7 +14,19 @@ export function createApp() {
 
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
-  app.use(helmet());
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          // Widget de conexão bancária da Pluggy (iframe) e logos das instituições
+          frameSrc: ["'self'", 'https://connect.pluggy.ai'],
+          imgSrc: ["'self'", 'data:', 'https://cdn.pluggy.ai'],
+        },
+      },
+      // O login Open Finance abre o app/site do banco em popup a partir do widget
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+    }),
+  );
   app.use(cors({ origin: env.CORS_ORIGIN.split(','), credentials: true }));
   // Importação de extratos recebe o arquivo como texto: limite maior só nessas rotas
   const smallJson = express.json({ limit: '100kb' });

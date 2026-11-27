@@ -279,3 +279,33 @@ export interface Forecast {
   daily: { date: string; balance: number; inflow: number; outflow: number }[]
   events: ForecastEvent[]
 }
+
+export interface BankAccountLink {
+  id: string
+  name: string
+  subtype: 'CHECKING_ACCOUNT' | 'SAVINGS_ACCOUNT' | 'CREDIT_CARD'
+  number: string | null
+  bankBalance: number | null
+  accountId: string | null
+  account: { id: string; name: string; type: AccountType; color: string } | null
+  lastSyncAt: string | null
+}
+
+export interface BankConnection {
+  id: string
+  institutionName: string
+  institutionLogo: string | null
+  status: string
+  lastError: string | null
+  lastSyncAt: string | null
+  createdAt: string
+  accounts: BankAccountLink[]
+}
+
+export interface BankSyncSummary {
+  accounts: number
+  created: number
+  updated: number
+  removed: number
+  skipped: number
+}

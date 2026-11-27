@@ -22,6 +22,7 @@ Clique em **“Entrar com conta demo”** na tela de login (ou use `demo@fintrac
 | **Dashboard** | Saldo total, receitas/despesas do mês com variação vs. mês anterior, evolução de 6 meses, despesas por categoria (donut), últimos lançamentos, pendentes, progresso dos orçamentos e saldo por conta. |
 | **Lançamentos** | Receitas, despesas e transferências entre contas. **Parcelamento** (divide o total, distribuindo centavos) e **repetição mensal**. Status pago/pendente, filtros (mês, tipo, conta, categoria, situação, busca), ordenação, paginação, filtros na URL e **exportação CSV** (compatível com Excel). |
 | **Importação de extratos** | **OFX** (1.x SGML e 2.x XML, conta e cartão) e **CSV** com detecção automática de separador, cabeçalho e colunas (valor único ou débito/crédito), formatos de data e valor brasileiros e americanos, arquivos em UTF-8 ou windows-1252. Prévia editável com **categoria sugerida** (pelo seu histórico e por palavras-chave), detecção de **duplicados** e reimportação segura — o mesmo arquivo nunca duplica lançamentos. Mapeamento manual de colunas quando o CSV não é reconhecido. |
+| **Conexão bancária** | **Open Finance via [Pluggy](https://pluggy.ai)**: conecte conta corrente, poupança e cartão pelo widget oficial (a senha/consentimento fica no app do banco, nunca passa pelo FinTrack) e os lançamentos **chegam sozinhos** — por webhook quando o banco avisa, por sincronização periódica e pelo botão “Sincronizar agora”. Cria as contas no FinTrack com **saldo igual ao do banco** (cartão com fechamento, vencimento e limite), categoriza com suas **regras**, transforma pagamento de fatura em **transferência para o cartão**, mantém parcelas “(2/5)”, atualiza pendentes quando efetivam e nunca duplica. Escolha em qual conta lançar (ou ignore uma), reconecte quando o consentimento expira e desconecte mantendo o histórico. |
 | **Notificações** | Alertas de **contas a vencer e vencidas** (despesas pendentes) com sino e contador de não lidas, painel com "Marcar como pago", aviso no dashboard e **notificações push** (chegam com o app fechado; uma vez por alerta, resumidas quando são muitas). Inclui faturas de cartão a vencer, **orçamentos do mês** que atingem o limite de aviso (80% por padrão) ou estouram e **saldo previsto negativo** nos próximos 30 dias. Antecedência, percentual e cada tipo de alerta configuráveis no perfil. Os alertas somem sozinhos quando a conta é paga, excluída ou reagendada. |
 | **Previsão de saldo** | Projeção dia a dia (30/60/90 dias) do saldo das contas líquidas com pendências (atrasadas entram hoje), parcelas, repetições e **faturas de cartão no vencimento**; modo opcional com a **média dos últimos 3 meses**. Alerta de saldo negativo, menor saldo, gráfico que fica vermelho abaixo de zero, lista de eventos com saldo ao fim de cada dia e resumo no dashboard. |
 | **Relatórios** | **Anual:** receitas, despesas, saldo e taxa de poupança comparados ao ano anterior, gráfico mês a mês, melhor/pior mês, maior categoria, maiores gastos e **mapa de calor categoria × mês** com média mensal e variação — exportável em CSV. **Comparar períodos:** mês × mês ou ano × ano, por categoria, ordenado pela maior diferença. |
@@ -115,6 +116,7 @@ fintrack/
 - **Faturas calculadas, não armazenadas** — derivadas das compras e pagamentos pelo ciclo do cartão (funções puras em `lib/statements.ts`, testadas na virada de mês e de ano); editar uma compra antiga já reflete na fatura certa.
 - **Importação idempotente** — cada linha importada guarda um `externalId` (FITID do OFX ou hash da linha do CSV) com restrição única por conta; reenviar o mesmo extrato não duplica nada, mesmo em requisições concorrentes.
 - **Notificações derivadas, não duplicadas** — são recalculadas a partir das despesas pendentes (a cada consulta e por um job de hora em hora) com chave única por lançamento e vencimento; o texto ("vence amanhã") é calculado na leitura, então nunca fica desatualizado. "Hoje" segue o fuso `APP_TIMEZONE`.
+- **Sincronização bancária idempotente e conservadora** — cada transação guarda `pluggy:<id>`; reimportar só atualiza valor, data e situação, preservando a descrição e a categoria que o usuário editou. O webhook é autenticado por token (comparação em tempo constante) e **nunca confia no corpo**: só dispara uma sincronização que busca os dados na Pluggy. Sincronizações concorrentes da mesma conexão são agrupadas.
 - **Prévia sem efeitos colaterais** — o arquivo é lido e analisado sem gravar; só o que o usuário confirma é salvo.
 - **Documentação como código** — a especificação OpenAPI reaproveita os schemas Zod das rotas; um teste valida o documento contra a especificação OpenAPI e garante que os exemplos funcionam.
 
@@ -122,7 +124,7 @@ fintrack/
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ogmanilha/fintrack)
 
-O [`render.yaml`](render.yaml) cria um Postgres e **um único serviço web**: a API serve também o frontend compilado (`STATIC_DIR`), então app e API ficam no mesmo endereço e o cookie de sessão funciona sem configuração entre domínios. A cada inicialização o serviço aplica as migrations e **recria a conta demo** — no plano gratuito ele hiberna sem uso, então quem chega encontra a demo limpa. Os segredos JWT são gerados pelo Render; as chaves de push (opcionais) são preenchidas no painel.
+O [`render.yaml`](render.yaml) cria um Postgres e **um único serviço web**: a API serve também o frontend compilado (`STATIC_DIR`), então app e API ficam no mesmo endereço e o cookie de sessão funciona sem configuração entre domínios. A cada inicialização o serviço aplica as migrations e **recria a conta demo** — no plano gratuito ele hiberna sem uso, então quem chega encontra a demo limpa. Os segredos JWT e o token do webhook bancário são gerados pelo Render; as chaves de push e as credenciais da Pluggy (ambas opcionais) são preenchidas no painel.
 
 Limitações do plano gratuito do Render: o serviço hiberna após ~15 min sem acesso (o primeiro acesso depois disso leva ~1 min) e o Postgres gratuito expira após 30 dias — para algo permanente, use um banco externo (ex.: Neon) definindo `DATABASE_URL` manualmente.
 
@@ -175,6 +177,15 @@ npm run vapid:generate --prefix api
 ```
 
 O service worker só é registrado na **build de produção** (`npm run build --prefix web && npx --prefix web vite preview`, ou o Docker) e o push exige **HTTPS** fora de `localhost`. Sem as chaves, o app usa notificações do navegador enquanto estiver aberto. Os alertas novos são enviados pelo job periódico (`NOTIFICATIONS_JOB_MINUTES`, padrão 60).
+
+### Conexão bancária (opcional)
+
+1. Crie uma conta gratuita em [dashboard.pluggy.ai](https://dashboard.pluggy.ai) e gere um **Client ID / Client Secret**.
+2. Coloque-os em `api/.env` (`PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET`) — no Render, em *Environment* do serviço. **Nunca** versione essas chaves.
+3. Com `PLUGGY_INCLUDE_SANDBOX=true`, o widget mostra os bancos de teste (ex.: “Pluggy Bank”, usuário `user-ok`, senha `password-ok`), sem dados reais.
+4. Para receber lançamentos em tempo real, o app precisa de endereço público (`PUBLIC_URL`, ou `RENDER_EXTERNAL_URL` automático no Render) e `PLUGGY_WEBHOOK_TOKEN`; sem isso, a sincronização periódica (`BANK_SYNC_JOB_MINUTES`) e o botão “Sincronizar agora” continuam funcionando.
+
+Sem credenciais, a página **Bancos** explica como ativar e sugere a importação de OFX/CSV.
 
 ### Testes
 
@@ -259,6 +270,13 @@ Base: `/api` · Autenticação: `Authorization: Bearer <accessToken>` · Valores
 | `PATCH` `DELETE` | `/category-rules/{id}` | Editar / excluir |
 | `POST` | `/category-rules/{id}/apply` | Recategorizar lançamentos existentes |
 | `GET` | `/categorization/suggest?description=&type=` | Sugerir categoria para uma descrição |
+| `GET` | `/bank-connections` | Bancos conectados, contas e destino de cada uma (`enabled: false` sem credenciais) |
+| `POST` | `/bank-connections/connect-token` | Token do widget Pluggy Connect (`connectionId` para reconectar) |
+| `POST` | `/bank-connections` | Registrar o item criado no widget e importar os lançamentos |
+| `PATCH` | `/bank-connections/accounts/{id}` | Escolher a conta do FinTrack que recebe os lançamentos (ou `null` para ignorar) |
+| `POST` | `/bank-connections/{id}/sync` · `/{id}/refresh` | Sincronizar (refresh pede dados novos ao banco antes) |
+| `DELETE` | `/bank-connections/{id}` | Desconectar (revoga na Pluggy, mantém os lançamentos) |
+| `POST` | `/bank-connections/webhook?token=` | Webhook da Pluggy (sem JWT; autenticado pelo token) |
 | `GET` | `/push/public-key` | Chave pública VAPID (`enabled: false` sem configuração) |
 | `GET` `POST` `DELETE` | `/push/subscriptions` | Dispositivos com push / ativar / desativar |
 | `POST` | `/push/test` | Enviar notificação de teste |
@@ -278,7 +296,7 @@ curl -X POST http://localhost:3333/api/transactions \
 
 ## 🧪 Testes
 
-**API — 120 testes** (integração com banco real + unitários das regras puras):
+**API — 132 testes** (integração com banco real + unitários das regras puras):
 - **Autenticação e segurança:** cadastro, login, validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários
 - **Finanças:** saldos com transferências e pendentes, regras de lançamentos, parcelamento (31/jan → 28/fev, distribuição de centavos), filtros, paginação, ordenação, CSV, orçamentos, metas e dashboard
 - **Importação:** 40 casos de parsing (valores, datas, aspas, extratos de bancos diferentes, OFX SGML/XML), prévia, sugestão de categoria, duplicados, reimportação idempotente, mapeamento manual e limites
@@ -288,9 +306,10 @@ curl -X POST http://localhost:3333/api/transactions \
 - **Faturas:** ciclo (fechamento no mesmo mês ou no seguinte, virada de ano), compras na borda do fechamento, estornos, parcelas, status, pagamento total/parcial e validações
 - **Alertas:** orçamento no percentual configurado → estourado → resolvido ao aumentar o limite; só o mês atual; saldo previsto negativo com valor atualizado sem duplicar e resolvido ao agendar receita; preferências e textos do push
 - **Notificações e push:** janela de antecedência, contas e faturas, idempotência com sincronizações concorrentes, envio único, resumo, assinaturas expiradas (410) e falhas de rede (com `web-push` simulado)
+- **Conexão bancária** (com servidor falso da Pluggy): token do widget com webhook e modo de reconexão, importação com categorias, transferência da fatura, parcelas e saldos iguais aos do banco, idempotência, pendentes que efetivam ou somem, edições do usuário preservadas, conta ignorada/religada, webhook autenticado que não confia no corpo, reautenticação na Pluggy, erros do provedor e isolamento entre usuários
 - **Documentação:** especificação OpenAPI validada, segurança das rotas e exemplos executáveis
 
-**End-to-end (Playwright) — 66 testes:**
+**End-to-end (Playwright) — 70 testes:**
 - **Autenticação:** cadastro, validação de formulário, login, erro de senha, sessão mantida após recarregar, logout, proteção de rotas e 404
 - **Dashboard:** indicadores, gráficos, orçamentos, navegação entre meses, tema escuro persistente e link para o Swagger
 - **Lançamentos:** criação pelo dashboard, validação, parcelamento com exclusão da série, filtros e busca refletidos na URL, edição, alternância de situação, ordenação e download do CSV
@@ -302,6 +321,7 @@ curl -X POST http://localhost:3333/api/transactions \
 - **Relatórios:** indicadores e variação vs. ano anterior, destaques, tabela categoria × mês, alternância receitas/despesas, exportação CSV, estado vazio e comparação de anos e meses
 - **Regras:** criação com simulação, recategorização dos existentes, aplicar depois, editar e excluir; sugestão no formulário sem sobrescrever a escolha do usuário; regra criada pela prévia da importação
 - **Importação:** OFX com revisão (editar descrição, trocar categoria, desmarcar) e reenvio sem duplicar; CSV com mapeamento manual de colunas; fatura de cartão com inversão de sinais; arquivo em windows-1252; avisos de linhas ignoradas
+- **Conexão bancária** (widget substituído por um dublê e Pluggy falsa como servidor): conectar e conferir contas criadas, saldos e lançamentos; gasto novo chegando ao sincronizar sem duplicar; ignorar conta; desconectar mantendo o histórico; consentimento expirado com reconexão em modo de atualização
 - **Notificações:** contador no sino, aviso no dashboard, pagar pela notificação, marcar como lidas, abrir o lançamento, fechar com Esc/clique fora, preferências de antecedência e notificações do navegador sem repetição
 - **PWA e push:** manifest e ícones, abrir offline pelo cache e retomar quando a rede volta, aviso de conexão perdida, botão de instalar, ativar/desativar push e **mensagem push entregue ao service worker** (via protocolo do Chrome) exibindo a notificação
 - **Perfil:** troca de nome, troca de senha e exclusão de conta

@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
 import { deliverPendingPushes, syncAll as syncNotifications } from './modules/notifications/notifications.service.js';
+import { bankingEnabled, syncAll as syncBanks } from './modules/banking/banking.service.js';
 
 const app = createApp();
 
@@ -28,9 +29,22 @@ if (env.NOTIFICATIONS_JOB_MINUTES > 0) {
   job.unref();
 }
 
+// Sincronização periódica das conexões bancárias (complementa os webhooks da Pluggy)
+let bankJob: NodeJS.Timeout | undefined;
+if (bankingEnabled() && env.BANK_SYNC_JOB_MINUTES > 0) {
+  const runBanks = () =>
+    syncBanks()
+      .then((n) => env.NODE_ENV === 'development' && console.log(`🏦 ${n} conexão(ões) bancária(s) sincronizada(s)`))
+      .catch((err) => console.error('Falha no job de sincronização bancária', err));
+  setTimeout(runBanks, 30_000).unref();
+  bankJob = setInterval(runBanks, env.BANK_SYNC_JOB_MINUTES * 60_000);
+  bankJob.unref();
+}
+
 async function shutdown(signal: string) {
   console.log(`\n${signal} recebido, encerrando...`);
   if (job) clearInterval(job);
+  if (bankJob) clearInterval(bankJob);
   server.close(async () => {
     await prisma.$disconnect();
     process.exit(0);

@@ -18,6 +18,7 @@ const CardStatementsPage = lazy(() => import('@/pages/CardStatementsPage'))
 const ForecastPage = lazy(() => import('@/pages/ForecastPage'))
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'))
 const ImportPage = lazy(() => import('@/pages/ImportPage'))
+const BanksPage = lazy(() => import('@/pages/BanksPage'))
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'))
 
 function FullScreenLoader() {
@@ -81,6 +82,7 @@ const router = createBrowserRouter([
       { path: 'reports', element: lazyPage(<ReportsPage />) },
       { path: 'forecast', element: lazyPage(<ForecastPage />) },
       { path: 'import', element: lazyPage(<ImportPage />) },
+      { path: 'banks', element: lazyPage(<BanksPage />) },
       { path: 'profile', element: lazyPage(<ProfilePage />) },
     ],
   },

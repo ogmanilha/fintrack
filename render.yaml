@@ -46,3 +46,14 @@ services:
         sync: false
       - key: VAPID_PRIVATE_KEY
         sync: false
+      # Conexão bancária (opcional): credenciais de https://dashboard.pluggy.ai, preenchidas no painel do Render
+      - key: PLUGGY_CLIENT_ID
+        sync: false
+      - key: PLUGGY_CLIENT_SECRET
+        sync: false
+      # Demo: mostra os bancos de teste da Pluggy no widget
+      - key: PLUGGY_INCLUDE_SANDBOX
+        value: "true"
+      # Protege a URL de webhook (?token=...) que a Pluggy chama quando há lançamentos novos
+      - key: PLUGGY_WEBHOOK_TOKEN
+        generateValue: true

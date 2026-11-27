@@ -38,6 +38,7 @@ import { annualQuery, compareFields } from '../modules/reports/reports.schemas.j
 import { listStatementsQuery, payStatementSchema, statementParams } from '../modules/cards/cards.schemas.js';
 import { subscriptionSchema, unsubscribeSchema } from '../modules/push/push.routes.js';
 import { forecastQuery } from '../modules/forecast/forecast.schemas.js';
+import { connectTokenSchema, linkAccountSchema, registerSchema as registerBankSchema } from '../modules/banking/banking.routes.js';
 import { createRuleSchema, matchTypes, ruleInputSchema, suggestQuery, updateRuleSchema } from '../modules/categorization/rules.schemas.js';
 
 const registry = new OpenAPIRegistry();
@@ -1089,6 +1090,126 @@ path('get', '/forecast', {
   responses: { 200: json(Forecast, 'Previsão'), 422: errors[422] },
 });
 
+// Conexão bancária
+const BankConnection = registry.register(
+  'BankConnection',
+  z.object({
+    id: uuid,
+    userId: uuid,
+    provider: z.enum(['PLUGGY']),
+    institutionName: z.string().openapi({ example: 'Nubank' }),
+    institutionLogo: z.string().nullable(),
+    status: z.string().openapi({ description: 'Status do item no agregador (UPDATED, UPDATING, LOGIN_ERROR, OUTDATED…)' }),
+    lastError: z.string().nullable(),
+    lastSyncAt: dateTime.nullable(),
+    accounts: z.array(
+      z.object({
+        id: uuid,
+        connectionId: uuid,
+        name: z.string(),
+        subtype: z.enum(['CHECKING_ACCOUNT', 'SAVINGS_ACCOUNT', 'CREDIT_CARD']),
+        number: z.string().nullable(),
+        bankBalance: cents.nullable().openapi({ description: 'Saldo informado pelo banco (no cartão, negativo = valor devido)' }),
+        accountId: uuid.nullable().openapi({ description: 'Conta do FinTrack que recebe os lançamentos (nula = ignorada)' }),
+        account: z.object({ id: uuid, name: z.string(), type: z.string(), color: z.string() }).nullable(),
+        lastSyncAt: dateTime.nullable(),
+        createdAt: dateTime,
+      }),
+    ),
+    createdAt: dateTime,
+    updatedAt: dateTime,
+  }),
+);
+const SyncSummary = registry.register(
+  'BankSyncSummary',
+  z.object({
+    accounts: z.number().int(),
+    created: z.number().int(),
+    updated: z.number().int().openapi({ description: 'Lançamentos cujo valor, data ou situação mudou no banco' }),
+    removed: z.number().int().openapi({ description: 'Pendências que sumiram do banco' }),
+    skipped: z.number().int().openapi({ description: 'Ignorados (ex.: crédito do pagamento da fatura no cartão)' }),
+  }),
+);
+const bankDisabled = err('Conexão bancária não configurada no servidor', 'BANKING_DISABLED', 'A conexão bancária não está configurada no servidor');
+const providerError = err('Erro no agregador', 'BANK_PROVIDER_ERROR', 'Erro da Pluggy (500)');
+
+path('get', '/bank-connections', {
+  tags: ['Conexão bancária'],
+  summary: 'Conexões e contas do banco',
+  description:
+    'Bancos conectados via **Open Finance** pelo agregador Pluggy. O FinTrack nunca recebe a senha do banco: o consentimento é dado no app da instituição. ' +
+    '`enabled: false` quando o servidor não tem credenciais da Pluggy.',
+  responses: { 200: json(z.object({ enabled: z.boolean(), includeSandbox: z.boolean(), connections: z.array(BankConnection) }), 'Conexões') },
+});
+path('post', '/bank-connections/connect-token', {
+  tags: ['Conexão bancária'],
+  summary: 'Token para o widget Pluggy Connect',
+  description: 'Com `connectionId`, abre o widget em modo de atualização (renovar consentimento) de uma conexão do usuário; `updateItem` é o id a repassar ao widget.',
+  body: connectTokenSchema,
+  example: {},
+  responses: { 200: json(z.object({ accessToken: z.string(), includeSandbox: z.boolean(), updateItem: z.string().nullable() }), 'Token do widget'), 404: errors[404], 503: bankDisabled },
+});
+path('post', '/bank-connections', {
+  tags: ['Conexão bancária'],
+  summary: 'Registrar conexão criada no widget',
+  description:
+    'Recebe o `item.id` devolvido pelo widget, cria as contas correspondentes no FinTrack (saldo inicial igual ao do banco; cartão com fechamento, ' +
+    'vencimento e limite) e importa os últimos `BANK_SYNC_INITIAL_DAYS` dias, categorizando com as regras do usuário.',
+  body: registerBankSchema,
+  responses: {
+    201: json(z.object({ connection: BankConnection, summary: SyncSummary }), 'Conexão registrada e sincronizada'),
+    409: err('Item de outro usuário', 'CONFLICT', 'Esta conexão pertence a outro usuário'),
+    422: providerError,
+    503: bankDisabled,
+  },
+});
+path('patch', '/bank-connections/accounts/{id}', {
+  tags: ['Conexão bancária'],
+  summary: 'Escolher a conta do FinTrack de uma conta do banco',
+  description: '`accountId: null` ignora a conta. Ao trocar o destino, o histórico é reimportado na nova conta.',
+  params: idParam,
+  body: linkAccountSchema,
+  example: { accountId: null },
+  responses: { 200: json(z.object({ id: uuid, accountId: uuid.nullable() }), 'Vínculo atualizado'), 404: errors[404], 422: errors[422] },
+});
+path('post', '/bank-connections/{id}/sync', {
+  tags: ['Conexão bancária'],
+  summary: 'Importar o que o agregador já tem',
+  description:
+    'Idempotente (cada transação é identificada pelo id do agregador). Atualiza valor, data e situação (pendente → efetivado) sem mexer em descrição ' +
+    'e categoria editadas pelo usuário, e remove pendências que sumiram do banco. Pagamento de fatura na conta corrente vira transferência para o cartão.',
+  params: idParam,
+  responses: { 200: json(SyncSummary, 'Resultado'), 404: errors[404], 502: providerError },
+});
+path('post', '/bank-connections/{id}/refresh', {
+  tags: ['Conexão bancária'],
+  summary: 'Pedir dados novos ao banco',
+  description: 'Solicita ao agregador uma nova coleta na instituição (concluída de forma assíncrona e avisada por webhook) e importa o que já estiver disponível.',
+  params: idParam,
+  responses: { 200: json(SyncSummary, 'Resultado'), 404: errors[404], 502: providerError },
+});
+path('delete', '/bank-connections/{id}', {
+  tags: ['Conexão bancária'],
+  summary: 'Desconectar banco',
+  description: 'Revoga o acesso no agregador. Os lançamentos já importados continuam no FinTrack.',
+  params: idParam,
+  responses: { ...noContent, 404: errors[404] },
+});
+path('post', '/bank-connections/webhook', {
+  tags: ['Conexão bancária'],
+  summary: 'Webhook da Pluggy',
+  description:
+    'Público, validado pelo `token` secreto incluído na URL registrada (`PLUGGY_WEBHOOK_TOKEN`). O aviso só dispara uma sincronização em segundo plano: ' +
+    'os dados sempre são buscados na API do agregador, nunca lidos do corpo do webhook.',
+  public: true,
+  query: z.object({ token: z.string() }),
+  body: z.object({ event: z.string().openapi({ example: 'transactions/created' }), itemId: z.string(), eventId: z.string().optional() }),
+  responses: {
+    200: json(z.object({ received: z.literal(true), handled: z.boolean() }), 'Recebido'),
+    401: err('Token inválido', 'UNAUTHORIZED', 'Webhook não autorizado'),
+  },
+});
+
 /* ------------------------------------------------------------------ */
 
 let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
@@ -1118,6 +1239,7 @@ export function getOpenApiDocument() {
       { name: 'Categorias' },
       { name: 'Lançamentos' },
       { name: 'Importação' },
+      { name: 'Conexão bancária' },
       { name: 'Regras de categorização' },
       { name: 'Notificações' },
       { name: 'Push' },

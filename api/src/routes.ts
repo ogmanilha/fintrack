@@ -16,6 +16,7 @@ import { categorizationRoutes, ruleRoutes } from './modules/categorization/rules
 import { reportRoutes } from './modules/reports/reports.routes.js';
 import { pushRoutes } from './modules/push/push.routes.js';
 import { forecastRoutes } from './modules/forecast/forecast.routes.js';
+import { bankingRoutes, bankingWebhookRoutes } from './modules/banking/banking.routes.js';
 
 export const routes = Router();
 
@@ -37,6 +38,8 @@ routes.use(
 );
 
 routes.use('/auth', authRoutes);
+// Webhook do agregador bancário: público, validado por token (antes da autenticação)
+routes.use('/bank-connections/webhook', bankingWebhookRoutes);
 
 routes.use(authenticate);
 routes.use('/me', userRoutes);
@@ -53,3 +56,4 @@ routes.use('/categorization', categorizationRoutes);
 routes.use('/reports', reportRoutes);
 routes.use('/push', pushRoutes);
 routes.use('/forecast', forecastRoutes);
+routes.use('/bank-connections', bankingRoutes);

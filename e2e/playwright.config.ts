@@ -20,6 +20,8 @@ process.env.E2E_VAPID_PRIVATE_KEY = VAPID.privateKey;
 
 const API_PORT = 3334;
 const WEB_PORT = 4173;
+/** Servidor falso da Pluggy (conexão bancária); tests/bank.spec.ts prepara os dados por ele */
+const PLUGGY_MOCK_PORT = 4598; // igual a PLUGGY em tests/bank.spec.ts
 const CI = !!process.env.CI;
 
 const DATABASE_URL =
@@ -56,6 +58,14 @@ export default defineConfig({
   ],
   webServer: [
     {
+      command: 'npx tsx tests/support/pluggy-mock-server.ts',
+      cwd: '../api',
+      port: PLUGGY_MOCK_PORT,
+      reuseExistingServer: !CI,
+      timeout: 60_000,
+      env: { PLUGGY_MOCK_PORT: String(PLUGGY_MOCK_PORT) },
+    },
+    {
       // Banco isolado: aplica migrations, recria o usuário demo e sobe a API
       command: 'npx prisma migrate deploy && npx tsx prisma/seed.ts && npx tsx src/server.ts',
       cwd: '../api',
@@ -75,6 +85,11 @@ export default defineConfig({
         VAPID_PUBLIC_KEY: VAPID.publicKey,
         VAPID_PRIVATE_KEY: VAPID.privateKey,
         NOTIFICATIONS_JOB_MINUTES: '0',
+        PLUGGY_CLIENT_ID: 'test-client-id',
+        PLUGGY_CLIENT_SECRET: 'test-client-secret',
+        PLUGGY_API_URL: `http://127.0.0.1:${PLUGGY_MOCK_PORT}`,
+        PLUGGY_INCLUDE_SANDBOX: 'true',
+        BANK_SYNC_JOB_MINUTES: '0',
       },
     },
     {
