@@ -17,6 +17,7 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 | **Lançamentos** | Receitas, despesas e transferências entre contas. **Parcelamento** (divide o total, distribuindo centavos) e **repetição mensal**. Status pago/pendente, filtros (mês, tipo, conta, categoria, situação, busca), ordenação, paginação, filtros na URL e **exportação CSV** (compatível com Excel). |
 | **Importação de extratos** | **OFX** (1.x SGML e 2.x XML, conta e cartão) e **CSV** com detecção automática de separador, cabeçalho e colunas (valor único ou débito/crédito), formatos de data e valor brasileiros e americanos, arquivos em UTF-8 ou windows-1252. Prévia editável com **categoria sugerida** (pelo seu histórico e por palavras-chave), detecção de **duplicados** e reimportação segura — o mesmo arquivo nunca duplica lançamentos. Mapeamento manual de colunas quando o CSV não é reconhecido. |
 | **Notificações** | Alertas de **contas a vencer e vencidas** (despesas pendentes) com sino e contador de não lidas, painel com "Marcar como pago", aviso no dashboard e **notificações do navegador** opcionais. Antecedência configurável (0–30 dias) no perfil. Os alertas somem sozinhos quando a conta é paga, excluída ou reagendada. |
+| **Relatórios** | **Anual:** receitas, despesas, saldo e taxa de poupança comparados ao ano anterior, gráfico mês a mês, melhor/pior mês, maior categoria, maiores gastos e **mapa de calor categoria × mês** com média mensal e variação — exportável em CSV. **Comparar períodos:** mês × mês ou ano × ano, por categoria, ordenado pela maior diferença. |
 | **Regras de categorização** | “Descrição contém / começa com / é igual a … → categoria”, com **simulação ao vivo** de quantos lançamentos correspondem e opção de recategorizar os existentes. Aplicadas na importação e sugeridas no formulário de lançamento (prioridade: regra → histórico → palavra-chave). Criação direto da prévia da importação, já aplicando às linhas parecidas. |
 | **Contas** | Corrente, poupança, cartão, dinheiro, investimento. Saldo calculado a partir do saldo inicial + lançamentos efetivados. Arquivamento. |
 | **Categorias** | Receita/despesa com cor e ícone. 13 categorias padrão criadas no cadastro. |
@@ -55,7 +56,7 @@ fintrack/
 │   ├── prisma/
 │   │   ├── schema.prisma        # Modelo de dados
 │   │   ├── migrations/
-│   │   └── seed.ts              # Usuário demo com 6 meses de histórico
+│   │   └── seed.ts              # Usuário demo com 18 meses de histórico
 │   ├── src/
 │   │   ├── config/env.ts        # Variáveis de ambiente validadas com Zod
 │   │   ├── docs/openapi.ts      # Especificação OpenAPI (Swagger) a partir dos schemas Zod
@@ -70,6 +71,7 @@ fintrack/
 │   │   │   ├── goals/
 │   │   │   ├── dashboard/
 │   │   │   ├── categorization/  #   regras + sugestão de categoria (compartilhada)
+│   │   │   ├── reports/         #   relatório anual e comparação de períodos
 │   │   │   ├── imports/         #   parsers.ts → CSV/OFX (funções puras)
 │   │   │   ├── notifications/   #   sincronização idempotente + job periódico
 │   │   │   └── users/
@@ -214,6 +216,8 @@ Base: `/api` · Autenticação: `Authorization: Bearer <accessToken>` · Valores
 | `POST` | `/goals/:id/contribute` | Aporte (`amount > 0`) ou resgate (`amount < 0`) |
 | `POST` | `/imports/preview` | Lê um extrato CSV/OFX (como texto) e devolve a prévia com categorias sugeridas e duplicados |
 | `POST` | `/imports/commit` | Grava os lançamentos confirmados (ignora os já importados) |
+| `GET` | `/reports/annual?year=` | Relatório anual com comparação ao ano anterior |
+| `GET` | `/reports/compare?a=&b=` | Comparar dois meses (`YYYY-MM`) ou anos (`YYYY`) |
 | `GET` `POST` | `/category-rules` | Listar (com contagem de correspondências) / criar (`applyToExisting`) |
 | `POST` | `/category-rules/preview` | Simular uma regra sem gravar |
 | `PATCH` `DELETE` | `/category-rules/{id}` | Editar / excluir |
@@ -243,6 +247,7 @@ curl -X POST http://localhost:3333/api/transactions \
 - **Lançamentos:** criação pelo dashboard, validação, parcelamento com exclusão da série, filtros e busca refletidos na URL, edição, alternância de situação, ordenação e download do CSV
 - **Contas e categorias:** saldos após transferência, transferência para a própria conta bloqueada, arquivamento, exclusão e categoria nova usada num lançamento
 - **Orçamentos e metas:** percentual gasto, alerta de limite estourado, cópia do mês anterior, aportes, resgate inválido e meta concluída
+- **Relatórios:** indicadores e variação vs. ano anterior, destaques, tabela categoria × mês, alternância receitas/despesas, exportação CSV, estado vazio e comparação de anos e meses
 - **Regras:** criação com simulação, recategorização dos existentes, aplicar depois, editar e excluir; sugestão no formulário sem sobrescrever a escolha do usuário; regra criada pela prévia da importação
 - **Importação:** OFX com revisão (editar descrição, trocar categoria, desmarcar) e reenvio sem duplicar; CSV com mapeamento manual de colunas; fatura de cartão com inversão de sinais; arquivo em windows-1252; avisos de linhas ignoradas
 - **Notificações:** contador no sino, aviso no dashboard, pagar pela notificação, marcar como lidas, abrir o lançamento, fechar com Esc/clique fora, preferências de antecedência e notificações do navegador sem repetição

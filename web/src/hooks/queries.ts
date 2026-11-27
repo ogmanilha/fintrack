@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, getErrorMessage } from '@/lib/api'
-import type { Account, Budget, Category, CategoryRule, CategoryType, Dashboard, Goal, NotificationList, Paginated, RuleMatchType, Transaction, User } from '@/lib/types'
+import type { Account, AnnualReport, Budget, CompareReport, Category, CategoryRule, CategoryType, Dashboard, Goal, NotificationList, Paginated, RuleMatchType, Transaction, User } from '@/lib/types'
 
 /** Mutação padrão: invalida as chaves afetadas e exibe toast de sucesso/erro. */
 function useApiMutation<TVars, TData = unknown>(
@@ -22,7 +22,7 @@ function useApiMutation<TVars, TData = unknown>(
 }
 
 // Tudo que altera lançamentos afeta saldos, dashboard e orçamentos
-const FINANCIAL = [['transactions'], ['accounts'], ['dashboard'], ['budgets'], ['categories'], ['notifications']]
+const FINANCIAL = [['transactions'], ['accounts'], ['dashboard'], ['budgets'], ['categories'], ['notifications'], ['reports']]
 
 /* ---------- Dashboard ---------- */
 export const useDashboard = (month: string) =>
@@ -337,3 +337,18 @@ export const suggestCategory = (description: string, type: 'INCOME' | 'EXPENSE')
   api
     .get<{ categoryId: string | null; source: SuggestionSource | null }>('/categorization/suggest', { params: { description, type } })
     .then((r) => r.data)
+
+/* ---------- Relatórios ---------- */
+export const useAnnualReport = (year: number) =>
+  useQuery({
+    queryKey: ['reports', 'annual', year],
+    queryFn: () => api.get<AnnualReport>('/reports/annual', { params: { year } }).then((r) => r.data),
+    placeholderData: keepPreviousData,
+  })
+
+export const useCompareReport = (a: string, b: string) =>
+  useQuery({
+    queryKey: ['reports', 'compare', a, b],
+    queryFn: () => api.get<CompareReport>('/reports/compare', { params: { a, b } }).then((r) => r.data),
+    placeholderData: keepPreviousData,
+  })

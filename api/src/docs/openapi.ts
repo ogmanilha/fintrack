@@ -34,6 +34,7 @@ import {
 import { contributeSchema, createGoalSchema, updateGoalSchema } from '../modules/goals/goals.schemas.js';
 import { monthQuery } from '../modules/dashboard/dashboard.routes.js';
 import { commitImportSchema, previewImportSchema } from '../modules/imports/imports.schemas.js';
+import { annualQuery, compareFields } from '../modules/reports/reports.schemas.js';
 import { createRuleSchema, matchTypes, ruleInputSchema, suggestQuery, updateRuleSchema } from '../modules/categorization/rules.schemas.js';
 
 const registry = new OpenAPIRegistry();
@@ -815,6 +816,69 @@ path('get', '/categorization/suggest', {
   },
 });
 
+// Relatórios
+const pctField = z.number().nullable().openapi({ description: 'Variação percentual (null quando a base é zero)', example: 12.5 });
+const catRef = { categoryId: uuid.nullable(), name: z.string(), color: z.string(), icon: z.string(), type: z.enum(['INCOME', 'EXPENSE']) };
+
+const AnnualReport = registry.register(
+  'AnnualReport',
+  z.object({
+    year: z.number().int(),
+    monthsCounted: z.number().int().openapi({ description: 'Meses considerados nas médias (no ano corrente, os decorridos)' }),
+    months: z.array(z.object({ month: z.string(), income: cents, expense: cents, balance: cents })),
+    totals: z.object({ income: cents, expense: cents, balance: cents, savingsRate: pctField, averageMonthlyExpense: cents }),
+    previous: z.object({ year: z.number().int(), income: cents, expense: cents, balance: cents, savingsRate: pctField }),
+    changes: z.object({ income: pctField, expense: pctField, balance: pctField }),
+    categories: z.array(
+      z.object({
+        ...catRef,
+        monthly: z.array(cents).openapi({ description: '12 valores, de janeiro a dezembro' }),
+        total: cents,
+        average: cents,
+        share: z.number().openapi({ description: '% do total do tipo (receitas ou despesas)' }),
+        previousTotal: cents,
+        change: pctField,
+      }),
+    ),
+    highlights: z.object({
+      bestMonth: z.object({ month: z.string(), balance: cents }).nullable(),
+      worstMonth: z.object({ month: z.string(), balance: cents }).nullable(),
+      topExpenseCategory: z.object({ categoryId: uuid.nullable(), name: z.string(), total: cents, share: z.number() }).nullable(),
+      topTransactions: z.array(
+        z.object({ id: uuid, description: z.string(), amount: cents, date: z.string(), category: ref.extend({ icon: z.string() }).nullable() }),
+      ),
+    }),
+  }),
+);
+
+const periodSummary = z.object({ period: z.string(), income: cents, expense: cents, balance: cents, savingsRate: pctField });
+const CompareReport = registry.register(
+  'CompareReport',
+  z.object({
+    a: periodSummary,
+    b: periodSummary,
+    changes: z.object({ income: pctField, expense: pctField, balance: pctField }),
+    categories: z.array(z.object({ ...catRef, a: cents, b: cents, diff: cents, change: pctField })),
+  }),
+);
+
+path('get', '/reports/annual', {
+  tags: ['Relatórios'],
+  summary: 'Relatório anual',
+  description:
+    'Receitas e despesas mês a mês, totais e taxa de poupança comparados ao ano anterior, valores por categoria e mês, ' +
+    'melhor e pior mês e maiores gastos. Considera lançamentos efetivados e pendentes; transferências ficam de fora.',
+  query: annualQuery,
+  responses: { 200: json(AnnualReport, 'Relatório do ano'), 422: errors[422] },
+});
+path('get', '/reports/compare', {
+  tags: ['Relatórios'],
+  summary: 'Comparar dois períodos',
+  description: 'Compara dois meses (`YYYY-MM`) ou dois anos (`YYYY`), no total e por categoria (ordenado pela maior diferença).',
+  query: compareFields,
+  responses: { 200: json(CompareReport, 'Comparação'), 422: errors[422] },
+});
+
 /* ------------------------------------------------------------------ */
 
 let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
@@ -837,6 +901,7 @@ export function getOpenApiDocument() {
       { name: 'Autenticação' },
       { name: 'Perfil' },
       { name: 'Dashboard' },
+      { name: 'Relatórios' },
       { name: 'Contas' },
       { name: 'Categorias' },
       { name: 'Lançamentos' },

@@ -1,5 +1,5 @@
 /**
- * Cria um usuário de demonstração com 6 meses de histórico.
+ * Cria um usuário de demonstração com 18 meses de histórico.
  * Login: demo@fintrack.dev / demo1234
  */
 import { PrismaClient, type Prisma } from '@prisma/client';
@@ -41,7 +41,7 @@ async function main() {
   const day = (monthOffset: number, d: number) =>
     new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthOffset, d, 12));
 
-  for (let m = 5; m >= 0; m--) {
+  for (let m = 17; m >= 0; m--) {
     const isCurrent = m === 0;
     const today = now.getUTCDate();
     const paidIf = (d: number) => !isCurrent || d <= today;

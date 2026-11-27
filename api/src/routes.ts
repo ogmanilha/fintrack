@@ -13,6 +13,7 @@ import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { importRoutes } from './modules/imports/imports.routes.js';
 import { notificationRoutes } from './modules/notifications/notifications.routes.js';
 import { categorizationRoutes, ruleRoutes } from './modules/categorization/rules.routes.js';
+import { reportRoutes } from './modules/reports/reports.routes.js';
 
 export const routes = Router();
 
@@ -47,3 +48,4 @@ routes.use('/imports', importRoutes);
 routes.use('/notifications', notificationRoutes);
 routes.use('/category-rules', ruleRoutes);
 routes.use('/categorization', categorizationRoutes);
+routes.use('/reports', reportRoutes);

@@ -145,3 +145,43 @@ export interface CategoryRule {
   pendingCount: number
   createdAt: string
 }
+
+type ReportCategoryBase = { categoryId: string | null; name: string; color: string; icon: string; type: CategoryType }
+
+export interface AnnualReport {
+  year: number
+  monthsCounted: number
+  months: { month: string; income: number; expense: number; balance: number }[]
+  totals: { income: number; expense: number; balance: number; savingsRate: number | null; averageMonthlyExpense: number }
+  previous: { year: number; income: number; expense: number; balance: number; savingsRate: number | null }
+  changes: { income: number | null; expense: number | null; balance: number | null }
+  categories: (ReportCategoryBase & {
+    monthly: number[]
+    total: number
+    average: number
+    share: number
+    previousTotal: number
+    change: number | null
+  })[]
+  highlights: {
+    bestMonth: { month: string; balance: number } | null
+    worstMonth: { month: string; balance: number } | null
+    topExpenseCategory: { categoryId: string | null; name: string; total: number; share: number } | null
+    topTransactions: { id: string; description: string; amount: number; date: string; category: { name: string; color: string; icon: string } | null }[]
+  }
+}
+
+export interface PeriodSummary {
+  period: string
+  income: number
+  expense: number
+  balance: number
+  savingsRate: number | null
+}
+
+export interface CompareReport {
+  a: PeriodSummary
+  b: PeriodSummary
+  changes: { income: number | null; expense: number | null; balance: number | null }
+  categories: (ReportCategoryBase & { a: number; b: number; diff: number; change: number | null })[]
+}

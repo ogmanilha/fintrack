@@ -103,6 +103,32 @@ export function MonthPicker({ value, onChange }: { value: string; onChange: (m: 
   )
 }
 
+export function YearPicker({ value, onChange }: { value: number; onChange: (y: number) => void }) {
+  return (
+    <div className="card flex h-10 items-center gap-1 px-1">
+      <button
+        type="button"
+        onClick={() => onChange(value - 1)}
+        className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+        aria-label="Ano anterior"
+      >
+        <ChevronLeft className="h-4 w-4" />
+      </button>
+      <span className="min-w-16 text-center text-sm font-medium" data-testid="year-label">
+        {value}
+      </span>
+      <button
+        type="button"
+        onClick={() => onChange(value + 1)}
+        className="rounded-md p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+        aria-label="Próximo ano"
+      >
+        <ChevronRight className="h-4 w-4" />
+      </button>
+    </div>
+  )
+}
+
 export function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
   return (
     <div className="flex flex-wrap gap-2">

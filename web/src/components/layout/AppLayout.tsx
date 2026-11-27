@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import {
-  ArrowLeftRight, BookOpen, Goal, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Sun, Tags, Upload, User as UserIcon, Wallet, X,
+  ArrowLeftRight, BarChart3, BookOpen, Goal, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Sun, Tags, Upload, User as UserIcon, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -17,6 +17,7 @@ const NAV = [
   { to: '/categories', label: 'Categorias', icon: Tags },
   { to: '/budgets', label: 'Orçamentos', icon: PiggyBank },
   { to: '/goals', label: 'Metas', icon: Goal },
+  { to: '/reports', label: 'Relatórios', icon: BarChart3 },
   { to: '/import', label: 'Importar extrato', icon: Upload },
 ]
 
