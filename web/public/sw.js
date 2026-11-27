@@ -1,8 +1,8 @@
 /* Service worker do FinTrack: cache do app (funciona offline) e notificações push. */
-const VERSION = 'v1'
+const VERSION = 'v2'
 const SHELL_CACHE = `ft-shell-${VERSION}`
 const ASSET_CACHE = `ft-assets-${VERSION}`
-const SHELL = ['/', '/index.html', '/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/badge-72.png']
+const SHELL = ['/', '/index.html', '/theme-init.js', '/favicon.svg', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/badge-72.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL)))

@@ -4,6 +4,8 @@ Sistema completo de **gestão financeira pessoal**: contas, categorias, lançame
 
 Projeto full-stack em **TypeScript** — API REST em Node.js/Express com PostgreSQL e frontend em React.
 
+[![CI](https://github.com/ogmanilha/fintrack/actions/workflows/ci.yml/badge.svg)](https://github.com/ogmanilha/fintrack/actions/workflows/ci.yml)
+
 > **Conta demo:** `demo@fintrack.dev` / `demo1234` (após rodar o seed) — ou clique em **“Entrar com conta demo”** na tela de login.
 
 ---
@@ -111,6 +113,14 @@ fintrack/
 - **Notificações derivadas, não duplicadas** — são recalculadas a partir das despesas pendentes (a cada consulta e por um job de hora em hora) com chave única por lançamento e vencimento; o texto ("vence amanhã") é calculado na leitura, então nunca fica desatualizado. "Hoje" segue o fuso `APP_TIMEZONE`.
 - **Prévia sem efeitos colaterais** — o arquivo é lido e analisado sem gravar; só o que o usuário confirma é salvo.
 - **Documentação como código** — a especificação OpenAPI reaproveita os schemas Zod das rotas; um teste valida o documento contra a especificação OpenAPI e garante que os exemplos funcionam.
+
+## ☁️ Deploy (demo pública)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ogmanilha/fintrack)
+
+O [`render.yaml`](render.yaml) cria um Postgres e **um único serviço web**: a API serve também o frontend compilado (`STATIC_DIR`), então app e API ficam no mesmo endereço e o cookie de sessão funciona sem configuração entre domínios. A cada inicialização o serviço aplica as migrations e **recria a conta demo** — no plano gratuito ele hiberna sem uso, então quem chega encontra a demo limpa. Os segredos JWT são gerados pelo Render; as chaves de push (opcionais) são preenchidas no painel.
+
+Limitações do plano gratuito do Render: o serviço hiberna após ~15 min sem acesso (o primeiro acesso depois disso leva ~1 min) e o Postgres gratuito expira após 30 dias — para algo permanente, use um banco externo (ex.: Neon) definindo `DATABASE_URL` manualmente.
 
 ## 🚀 Como rodar
 
