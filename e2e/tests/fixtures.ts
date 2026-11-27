@@ -107,3 +107,14 @@ export async function loginAsDemo(page: Page) {
   await page.getByRole('button', { name: 'Entrar com conta demo' }).click();
   await expect(page.getByRole('heading', { name: /Olá, Usuário/ })).toBeVisible();
 }
+
+/** Espera o service worker ativar e recarrega para a página passar a ser controlada por ele. */
+export async function waitForServiceWorker(page: Page) {
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    return Boolean(reg.active);
+  });
+  // Recarrega para a página passar a ser controlada (e o SW guardar os arquivos no cache)
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+}

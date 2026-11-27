@@ -36,6 +36,7 @@ import { monthQuery } from '../modules/dashboard/dashboard.routes.js';
 import { commitImportSchema, previewImportSchema } from '../modules/imports/imports.schemas.js';
 import { annualQuery, compareFields } from '../modules/reports/reports.schemas.js';
 import { listStatementsQuery, payStatementSchema, statementParams } from '../modules/cards/cards.schemas.js';
+import { subscriptionSchema, unsubscribeSchema } from '../modules/push/push.routes.js';
 import { createRuleSchema, matchTypes, ruleInputSchema, suggestQuery, updateRuleSchema } from '../modules/categorization/rules.schemas.js';
 
 const registry = new OpenAPIRegistry();
@@ -973,6 +974,50 @@ path('post', '/accounts/{id}/statements/{month}/pay', {
   },
 });
 
+// Push
+path('get', '/push/public-key', {
+  tags: ['Push'],
+  summary: 'Chave pública VAPID',
+  description: 'Usada pelo navegador em `pushManager.subscribe`. `enabled: false` quando o servidor não tem chaves configuradas.',
+  responses: { 200: json(z.object({ enabled: z.boolean(), publicKey: z.string().nullable() }), 'Configuração de push') },
+});
+path('get', '/push/subscriptions', {
+  tags: ['Push'],
+  summary: 'Dispositivos com push ativado',
+  responses: {
+    200: json(z.array(z.object({ id: uuid, userAgent: z.string().nullable(), createdAt: dateTime, lastUsedAt: dateTime.nullable() })), 'Assinaturas'),
+  },
+});
+path('post', '/push/subscriptions', {
+  tags: ['Push'],
+  summary: 'Ativar push neste dispositivo',
+  description: 'Recebe o resultado de `PushSubscription.toJSON()`. Idempotente por `endpoint`; se o navegador já pertencia a outro usuário, passa a ser do atual.',
+  body: subscriptionSchema,
+  responses: {
+    201: json(z.object({ id: uuid }), 'Assinatura registrada'),
+    422: errors[422],
+    503: err('Push não configurado no servidor', 'PUSH_DISABLED', 'Notificações push não estão configuradas no servidor'),
+  },
+});
+path('delete', '/push/subscriptions', {
+  tags: ['Push'],
+  summary: 'Desativar push neste dispositivo',
+  body: unsubscribeSchema,
+  responses: noContent,
+});
+path('post', '/push/test', {
+  tags: ['Push'],
+  summary: 'Enviar notificação de teste',
+  description:
+    'Envia para todos os dispositivos do usuário. Assinaturas expiradas (404/410 do serviço de push) são removidas. ' +
+    'Os alertas de contas são enviados automaticamente pelo job periódico, uma vez por alerta.',
+  responses: {
+    200: json(z.object({ sent: z.number().int(), removed: z.number().int(), failed: z.number().int() }), 'Resultado', { sent: 1, removed: 0, failed: 0 }),
+    422: err('Sem dispositivos', 'NO_SUBSCRIPTIONS', 'Nenhum dispositivo com push ativado'),
+    503: err('Push não configurado no servidor', 'PUSH_DISABLED', 'Notificações push não estão configuradas no servidor'),
+  },
+});
+
 /* ------------------------------------------------------------------ */
 
 let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
@@ -1003,6 +1048,7 @@ export function getOpenApiDocument() {
       { name: 'Importação' },
       { name: 'Regras de categorização' },
       { name: 'Notificações' },
+      { name: 'Push' },
       { name: 'Orçamentos' },
       { name: 'Metas' },
       { name: 'Sistema' },

@@ -4,6 +4,7 @@ import { prisma } from '../../lib/prisma.js';
 import { NotFoundError } from '../../lib/errors.js';
 import { addDaysToDay, diffDays, todayIn } from '../../lib/dates.js';
 import { payableStatements, statementLabel } from '../cards/cards.service.js';
+import { pushEnabled, sendToUser, type PushPayload } from '../push/push.service.js';
 
 /** Contas vencidas há mais tempo que isso deixam de gerar alerta (provavelmente esquecidas/abandonadas). */
 export const OVERDUE_LOOKBACK_DAYS = 90;
@@ -155,4 +156,75 @@ export async function syncAll() {
     }
   }
   return users.length;
+}
+
+/* ------------------------------------------------------------------ */
+/* Push                                                                */
+/* ------------------------------------------------------------------ */
+
+export function dueText(daysUntilDue: number) {
+  if (daysUntilDue < -1) return `venceu há ${-daysUntilDue} dias`;
+  if (daysUntilDue === -1) return 'venceu ontem';
+  if (daysUntilDue === 0) return 'vence hoje';
+  if (daysUntilDue === 1) return 'vence amanhã';
+  return `vence em ${daysUntilDue} dias`;
+}
+
+type ListItem = Awaited<ReturnType<typeof list>>['items'][number];
+
+export function toPushPayload(item: ListItem, currency = 'BRL'): PushPayload {
+  const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency }).format(item.amount / 100);
+  if (item.statement) {
+    return {
+      title: `Fatura ${item.statement.accountName} · ${item.statement.label}`,
+      body: `${money} · ${dueText(item.daysUntilDue)}`,
+      url: `/accounts/${item.statement.accountId}/faturas?mes=${item.statement.month}`,
+      tag: item.id,
+    };
+  }
+  const t = item.transaction!;
+  return {
+    title: t.description,
+    body: `${money} · ${dueText(item.daysUntilDue)} · ${t.account.name}`,
+    url: `/transactions?month=${item.dueDate.slice(0, 7)}&search=${encodeURIComponent(t.description)}`,
+    tag: item.id,
+  };
+}
+
+/**
+ * Envia por push os alertas não lidos que ainda não foram enviados (uma vez por alerta).
+ * Mais de 3 de uma vez viram um resumo, para não inundar o celular.
+ */
+export async function deliverPendingPushes(now = new Date()) {
+  if (!pushEnabled()) return { users: 0, notifications: 0 };
+  const users = await prisma.pushSubscription.findMany({ distinct: ['userId'], select: { userId: true, user: { select: { currency: true } } } });
+  let delivered = 0;
+
+  for (const { userId, user } of users) {
+    const { items } = await list(userId, now);
+    const pending = items.filter((i) => !i.read && i.pushedAt === null);
+    if (!pending.length) continue;
+    const overdue = pending.filter((i) => i.type === 'BILL_OVERDUE').length;
+
+    const payloads: PushPayload[] =
+      pending.length > 3
+        ? [
+            {
+              title: 'FinTrack — contas a pagar',
+              body: `${pending.length} contas precisam de atenção${overdue ? ` (${overdue} vencida(s))` : ''}.`,
+              url: '/transactions?month=all&type=EXPENSE&paid=false&sort=date&order=asc',
+              tag: 'ft-summary',
+            },
+          ]
+        : pending.map((i) => toPushPayload(i, user.currency));
+
+    let sent = 0;
+    for (const payload of payloads) sent += (await sendToUser(userId, payload)).sent;
+    // Só marca como enviado se ao menos um dispositivo recebeu (falha de rede tenta de novo no próximo ciclo)
+    if (sent > 0) {
+      await prisma.notification.updateMany({ where: { id: { in: pending.map((p) => p.id) } }, data: { pushedAt: new Date() } });
+      delivered += pending.length;
+    }
+  }
+  return { users: users.length, notifications: delivered };
 }

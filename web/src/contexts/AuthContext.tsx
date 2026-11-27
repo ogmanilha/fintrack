@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import axios from 'axios'
 import { useQueryClient } from '@tanstack/react-query'
 import { api, refreshSession, setAccessToken, setSessionExpiredHandler, type AuthResponse } from '@/lib/api'
 import type { User } from '@/lib/types'
@@ -6,7 +7,9 @@ import { setAppCurrency } from '@/lib/format'
 
 interface AuthContextValue {
   user: User | null
-  status: 'loading' | 'authenticated' | 'guest'
+  /** `offline`: não deu para restaurar a sessão por falta de conexão (não por sessão inválida) */
+  status: 'loading' | 'authenticated' | 'guest' | 'offline'
+  retry: () => void
   login: (email: string, password: string) => Promise<void>
   register: (name: string, email: string, password: string) => Promise<void>
   logout: () => Promise<void>
@@ -36,19 +39,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     qc.clear()
   }, [qc])
 
-  useEffect(() => {
-    setSessionExpiredHandler(clearSession)
+  const restore = useCallback(() => {
     // Restaura a sessão a partir do cookie httpOnly de refresh
     refreshSession()
       .then(applySession)
-      .catch(() => setStatus('guest'))
-  }, [applySession, clearSession])
+      .catch((err) => setStatus(axios.isAxiosError(err) && !err.response ? 'offline' : 'guest'))
+  }, [applySession])
+
+  useEffect(() => {
+    setSessionExpiredHandler(clearSession)
+    restore()
+  }, [clearSession, restore])
+
+  // Sem conexão na abertura: tenta de novo assim que a rede voltar
+  useEffect(() => {
+    if (status !== 'offline') return
+    window.addEventListener('online', restore)
+    return () => window.removeEventListener('online', restore)
+  }, [status, restore])
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
       status,
       setUser,
+      retry: restore,
       login: async (email, password) => {
         const { data } = await api.post<AuthResponse>('/auth/login', { email, password })
         applySession(data)
@@ -62,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearSession()
       },
     }),
-    [user, status, applySession, clearSession],
+    [user, status, applySession, clearSession, restore],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

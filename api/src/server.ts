@@ -1,7 +1,7 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
 import { prisma } from './lib/prisma.js';
-import { syncAll as syncNotifications } from './modules/notifications/notifications.service.js';
+import { deliverPendingPushes, syncAll as syncNotifications } from './modules/notifications/notifications.service.js';
 
 const app = createApp();
 
@@ -12,10 +12,17 @@ const server = app.listen(env.PORT, () => {
 // Job de notificações de contas a vencer
 let job: NodeJS.Timeout | undefined;
 if (env.NOTIFICATIONS_JOB_MINUTES > 0) {
-  const run = () =>
-    syncNotifications()
-      .then((n) => env.NODE_ENV === 'development' && console.log(`🔔 Notificações sincronizadas (${n} usuário(s))`))
-      .catch((err) => console.error('Falha no job de notificações', err));
+  const run = async () => {
+    try {
+      const users = await syncNotifications();
+      const push = await deliverPendingPushes();
+      if (env.NODE_ENV === 'development') {
+        console.log(`🔔 Notificações sincronizadas (${users} usuário(s)), ${push.notifications} enviada(s) por push`);
+      }
+    } catch (err) {
+      console.error('Falha no job de notificações', err);
+    }
+  };
   setTimeout(run, 5_000).unref();
   job = setInterval(run, env.NOTIFICATIONS_JOB_MINUTES * 60_000);
   job.unref();

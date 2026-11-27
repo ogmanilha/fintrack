@@ -53,14 +53,15 @@ model User {
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
-  accounts      Account[]
-  categories    Category[]
-  transactions  Transaction[]
-  budgets       Budget[]
-  goals         Goal[]
-  refreshTokens RefreshToken[]
-  notifications Notification[]
-  categoryRules CategoryRule[]
+  accounts          Account[]
+  categories        Category[]
+  transactions      Transaction[]
+  budgets           Budget[]
+  goals             Goal[]
+  refreshTokens     RefreshToken[]
+  notifications     Notification[]
+  categoryRules     CategoryRule[]
+  pushSubscriptions PushSubscription[]
 }
 
 model RefreshToken {
@@ -203,6 +204,8 @@ model Notification {
   /// Garante uma notificação por (tipo, lançamento, vencimento) mesmo com sincronizações concorrentes.
   dedupeKey      String
   readAt         DateTime?
+  /// Quando foi enviada por push (nulo = ainda não enviada)
+  pushedAt       DateTime?
   createdAt      DateTime         @default(now())
 
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -233,5 +236,22 @@ model CategoryRule {
   category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
 
   @@unique([userId, normalized, matchType])
+  @@index([userId])
+}
+
+/// Assinatura Web Push de um navegador/dispositivo do usuário.
+model PushSubscription {
+  id         String    @id @default(uuid())
+  userId     String
+  /// URL do serviço de push do navegador (única por dispositivo)
+  endpoint   String    @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }

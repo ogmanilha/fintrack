@@ -3,6 +3,8 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { toast } from 'sonner'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { BellRing, CheckCircle2, Download, Smartphone } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useChangePassword, useUpdateProfile } from '@/hooks/queries'
 import { api, getErrorMessage } from '@/lib/api'
@@ -10,6 +12,9 @@ import { formatDate } from '@/lib/format'
 import {
   browserNotificationsSupported, isBrowserNotifyEnabled, setBrowserNotifyEnabled,
 } from '@/lib/notifications'
+import { currentSubscription, disablePush, enablePush, isPushActive, pushSupported, serverPushKey } from '@/lib/push'
+import { promptInstall } from '@/lib/pwa'
+import { useCanInstall, useStandalone } from '@/hooks/usePwa'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { PageHeader } from '@/components/ui/misc'
@@ -25,23 +30,102 @@ const passwordSchema = z
 
 const DAY_OPTIONS = [0, 1, 2, 3, 5, 7, 10, 15, 30]
 
-function NotificationSettings() {
-  const { user, setUser } = useAuth()
-  const update = useUpdateProfile()
-  const [enabled, setEnabled] = useState(user?.billRemindersEnabled ?? true)
-  const [days, setDays] = useState(user?.notifyDaysBefore ?? 3)
+/**
+ * Notificações neste dispositivo:
+ *  - push (service worker + servidor com VAPID): chegam mesmo com o app fechado;
+ *  - senão, notificações do navegador enquanto o app estiver aberto em uma aba.
+ */
+function DeviceNotifications() {
+  const support = useQuery({
+    queryKey: ['push-support'],
+    queryFn: async () => {
+      const key = (await pushSupported()) ? await serverPushKey().catch(() => null) : null
+      return { key, subscribed: key ? Boolean(await currentSubscription()) && isPushActive() : false }
+    },
+    staleTime: Infinity,
+  })
+
+  if (support.isLoading) return <p className="text-sm text-slate-500">Verificando suporte a notificações…</p>
+  return support.data?.key ? <PushToggle publicKey={support.data.key} subscribed={support.data.subscribed} /> : <TabNotificationsToggle />
+}
+
+function PushToggle({ publicKey, subscribed }: { publicKey: string; subscribed: boolean }) {
+  const qc = useQueryClient()
+  const [busy, setBusy] = useState(false)
+  const devices = useQuery({
+    queryKey: ['push-subscriptions'],
+    queryFn: () => api.get<{ id: string }[]>('/push/subscriptions').then((r) => r.data),
+  })
+  const denied = Notification.permission === 'denied'
+
+  const toggle = async (on: boolean) => {
+    setBusy(true)
+    try {
+      if (on) {
+        await enablePush(publicKey)
+        toast.success('Notificações push ativadas neste dispositivo')
+      } else {
+        await disablePush()
+        toast.success('Notificações push desativadas neste dispositivo')
+      }
+      await qc.invalidateQueries({ queryKey: ['push-support'] })
+      await qc.invalidateQueries({ queryKey: ['push-subscriptions'] })
+    } catch (err) {
+      toast.error(err instanceof Error && !('isAxiosError' in err) ? err.message : getErrorMessage(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const sendTest = async () => {
+    try {
+      const { data } = await api.post<{ sent: number; failed: number }>('/push/test')
+      if (data.sent) toast.success(`Notificação de teste enviada para ${data.sent} dispositivo(s)`)
+      else toast.error('Não foi possível entregar a notificação de teste')
+    } catch (err) {
+      toast.error(getErrorMessage(err))
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <label className="flex items-start gap-2 text-sm">
+        <input
+          type="checkbox"
+          className="mt-0.5 h-4 w-4 accent-brand-600"
+          checked={subscribed}
+          disabled={busy || denied}
+          onChange={(e) => toggle(e.target.checked)}
+        />
+        <span>
+          Notificações push neste dispositivo
+          <span className="block text-xs text-slate-500">
+            {denied
+              ? 'Bloqueadas nas configurações do navegador para este site.'
+              : 'Chegam mesmo com o FinTrack fechado, uma vez por conta a vencer.'}
+          </span>
+        </span>
+      </label>
+      {subscribed && (
+        <div className="flex flex-wrap items-center gap-3 pl-6">
+          <Button size="sm" variant="secondary" onClick={sendTest}>
+            <BellRing className="h-4 w-4" /> Enviar notificação de teste
+          </Button>
+          {devices.data && (
+            <span className="text-xs text-slate-500" data-testid="push-devices">
+              {devices.data.length} dispositivo(s) com push ativado
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function TabNotificationsToggle() {
   const supported = browserNotificationsSupported()
   const [browser, setBrowser] = useState(() => supported && isBrowserNotifyEnabled() && Notification.permission === 'granted')
   const denied = supported && Notification.permission === 'denied'
-
-  useEffect(() => {
-    if (window.location.hash === '#notificacoes') document.getElementById('notificacoes')?.scrollIntoView()
-  }, [])
-
-  const save = async () => {
-    const updated = await update.mutateAsync({ billRemindersEnabled: enabled, notifyDaysBefore: days })
-    setUser(updated)
-  }
 
   const toggleBrowser = async (on: boolean) => {
     if (!on) {
@@ -57,6 +141,75 @@ function NotificationSettings() {
     } else {
       toast.error('Permissão negada pelo navegador')
     }
+  }
+
+  return (
+    <label className="flex items-start gap-2 text-sm">
+      <input
+        type="checkbox"
+        className="mt-0.5 h-4 w-4 accent-brand-600"
+        checked={browser}
+        disabled={!supported || denied}
+        onChange={(e) => toggleBrowser(e.target.checked)}
+      />
+      <span>
+        Notificações do navegador neste dispositivo
+        <span className="block text-xs text-slate-500">
+          {!supported
+            ? 'Seu navegador não suporta notificações.'
+            : denied
+              ? 'Bloqueadas nas configurações do navegador para este site.'
+              : 'Exibidas enquanto o FinTrack estiver aberto em alguma aba.'}
+        </span>
+      </span>
+    </label>
+  )
+}
+
+function AppInstallSection() {
+  const installable = useCanInstall()
+  const standalone = useStandalone()
+  return (
+    <section className="card p-6" data-testid="app-install">
+      <h2 className="mb-1 flex items-center gap-2 font-semibold">
+        <Smartphone className="h-4 w-4" /> Aplicativo
+      </h2>
+      {standalone ? (
+        <p className="flex items-center gap-1.5 text-sm text-emerald-600">
+          <CheckCircle2 className="h-4 w-4" /> Você está usando o FinTrack instalado.
+        </p>
+      ) : (
+        <>
+          <p className="mb-4 text-sm text-slate-500">
+            Instale o FinTrack no celular ou computador: abre em janela própria, funciona offline e recebe notificações push.
+          </p>
+          {installable ? (
+            <Button onClick={promptInstall}>
+              <Download className="h-4 w-4" /> Instalar app
+            </Button>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Se o botão de instalação não aparecer, use “Instalar app” ou “Adicionar à tela inicial” no menu do navegador.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+function NotificationSettings() {
+  const { user, setUser } = useAuth()
+  const update = useUpdateProfile()
+  const [enabled, setEnabled] = useState(user?.billRemindersEnabled ?? true)
+  const [days, setDays] = useState(user?.notifyDaysBefore ?? 3)
+  useEffect(() => {
+    if (window.location.hash === '#notificacoes') document.getElementById('notificacoes')?.scrollIntoView()
+  }, [])
+
+  const save = async () => {
+    const updated = await update.mutateAsync({ billRemindersEnabled: enabled, notifyDaysBefore: days })
+    setUser(updated)
   }
 
   return (
@@ -82,25 +235,7 @@ function NotificationSettings() {
         </Button>
 
         <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-4 w-4 accent-brand-600"
-              checked={browser}
-              disabled={!supported || denied}
-              onChange={(e) => toggleBrowser(e.target.checked)}
-            />
-            <span>
-              Notificações do navegador neste dispositivo
-              <span className="block text-xs text-slate-500">
-                {!supported
-                  ? 'Seu navegador não suporta notificações.'
-                  : denied
-                    ? 'Bloqueadas nas configurações do navegador para este site.'
-                    : 'Exibidas enquanto o FinTrack estiver aberto em alguma aba.'}
-              </span>
-            </span>
-          </label>
+          <DeviceNotifications />
         </div>
       </div>
     </section>
@@ -187,6 +322,8 @@ export default function ProfilePage() {
         </section>
 
         <NotificationSettings />
+
+        <AppInstallSection />
 
         <section className="card border-rose-200 p-6 dark:border-rose-900/50">
           <h2 className="font-semibold text-rose-600">Zona de perigo</h2>

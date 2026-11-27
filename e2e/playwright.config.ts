@@ -1,4 +1,22 @@
+import crypto from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
+
+/** Par de chaves VAPID (P-256) gerado a cada execução: nada de segredo versionado. */
+function vapidKeys() {
+  const ecdh = crypto.createECDH('prime256v1');
+  ecdh.generateKeys();
+  const priv = ecdh.getPrivateKey();
+  return {
+    publicKey: ecdh.getPublicKey().toString('base64url'),
+    privateKey: Buffer.concat([Buffer.alloc(32 - priv.length), priv]).toString('base64url'),
+  };
+}
+const VAPID = process.env.E2E_VAPID_PUBLIC_KEY
+  ? { publicKey: process.env.E2E_VAPID_PUBLIC_KEY, privateKey: process.env.E2E_VAPID_PRIVATE_KEY! }
+  : vapidKeys();
+// Workers do Playwright reavaliam este arquivo: fixa as chaves geradas para todos
+process.env.E2E_VAPID_PUBLIC_KEY = VAPID.publicKey;
+process.env.E2E_VAPID_PRIVATE_KEY = VAPID.privateKey;
 
 const API_PORT = 3334;
 const WEB_PORT = 4173;
@@ -54,6 +72,9 @@ export default defineConfig({
         CORS_ORIGIN: `http://localhost:${WEB_PORT}`,
         COOKIE_SECURE: 'false',
         AUTH_RATE_LIMIT: '10000',
+        VAPID_PUBLIC_KEY: VAPID.publicKey,
+        VAPID_PRIVATE_KEY: VAPID.privateKey,
+        NOTIFICATIONS_JOB_MINUTES: '0',
       },
     },
     {

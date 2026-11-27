@@ -3,6 +3,8 @@ import { createBrowserRouter, Navigate, RouterProvider } from 'react-router'
 import { useAuth } from '@/contexts/AuthContext'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { PageLoader } from '@/components/ui/misc'
+import { Button } from '@/components/ui/Button'
+import { WifiOff } from 'lucide-react'
 import { LoginPage, RegisterPage } from '@/pages/AuthPages'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 
@@ -25,9 +27,28 @@ function FullScreenLoader() {
   )
 }
 
+function OfflineScreen() {
+  const { retry } = useAuth()
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
+      <span className="rounded-full bg-slate-100 p-4 text-slate-500 dark:bg-slate-800">
+        <WifiOff className="h-6 w-6" />
+      </span>
+      <h1 className="text-xl font-semibold">Sem conexão</h1>
+      <p className="max-w-sm text-sm text-slate-500">
+        O FinTrack precisa de internet para carregar seus dados. Assim que a conexão voltar, abrimos tudo automaticamente.
+      </p>
+      <Button variant="secondary" onClick={retry}>
+        Tentar novamente
+      </Button>
+    </div>
+  )
+}
+
 function RequireAuth({ children }: { children: ReactNode }) {
   const { status } = useAuth()
   if (status === 'loading') return <FullScreenLoader />
+  if (status === 'offline') return <OfflineScreen />
   if (status === 'guest') return <Navigate to="/login" replace />
   return children
 }
@@ -35,6 +56,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
 function GuestOnly({ children }: { children: ReactNode }) {
   const { status } = useAuth()
   if (status === 'loading') return <FullScreenLoader />
+  if (status === 'offline') return <OfflineScreen />
   if (status === 'authenticated') return <Navigate to="/" replace />
   return children
 }

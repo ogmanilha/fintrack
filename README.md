@@ -16,7 +16,7 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 | **Dashboard** | Saldo total, receitas/despesas do mês com variação vs. mês anterior, evolução de 6 meses, despesas por categoria (donut), últimos lançamentos, pendentes, progresso dos orçamentos e saldo por conta. |
 | **Lançamentos** | Receitas, despesas e transferências entre contas. **Parcelamento** (divide o total, distribuindo centavos) e **repetição mensal**. Status pago/pendente, filtros (mês, tipo, conta, categoria, situação, busca), ordenação, paginação, filtros na URL e **exportação CSV** (compatível com Excel). |
 | **Importação de extratos** | **OFX** (1.x SGML e 2.x XML, conta e cartão) e **CSV** com detecção automática de separador, cabeçalho e colunas (valor único ou débito/crédito), formatos de data e valor brasileiros e americanos, arquivos em UTF-8 ou windows-1252. Prévia editável com **categoria sugerida** (pelo seu histórico e por palavras-chave), detecção de **duplicados** e reimportação segura — o mesmo arquivo nunca duplica lançamentos. Mapeamento manual de colunas quando o CSV não é reconhecido. |
-| **Notificações** | Alertas de **contas a vencer e vencidas** (despesas pendentes) com sino e contador de não lidas, painel com "Marcar como pago", aviso no dashboard e **notificações do navegador** opcionais. Antecedência configurável (0–30 dias) no perfil. Os alertas somem sozinhos quando a conta é paga, excluída ou reagendada. |
+| **Notificações** | Alertas de **contas a vencer e vencidas** (despesas pendentes) com sino e contador de não lidas, painel com "Marcar como pago", aviso no dashboard e **notificações push** (chegam com o app fechado; uma vez por alerta, resumidas quando são muitas). Inclui faturas de cartão a vencer. Antecedência configurável (0–30 dias) no perfil. Os alertas somem sozinhos quando a conta é paga, excluída ou reagendada. |
 | **Relatórios** | **Anual:** receitas, despesas, saldo e taxa de poupança comparados ao ano anterior, gráfico mês a mês, melhor/pior mês, maior categoria, maiores gastos e **mapa de calor categoria × mês** com média mensal e variação — exportável em CSV. **Comparar períodos:** mês × mês ou ano × ano, por categoria, ordenado pela maior diferença. |
 | **Regras de categorização** | “Descrição contém / começa com / é igual a … → categoria”, com **simulação ao vivo** de quantos lançamentos correspondem e opção de recategorizar os existentes. Aplicadas na importação e sugeridas no formulário de lançamento (prioridade: regra → histórico → palavra-chave). Criação direto da prévia da importação, já aplicando às linhas parecidas. |
 | **Contas** | Corrente, poupança, cartão, dinheiro, investimento. Saldo calculado a partir do saldo inicial + lançamentos efetivados. Arquivamento. |
@@ -26,6 +26,7 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 | **Metas** | Valor alvo, prazo, aportes e resgates, progresso e quanto guardar por mês para cumprir o prazo. |
 | **Perfil** | Nome, moeda (BRL/USD/EUR), senha, exclusão de conta. |
 | **Documentação** | Swagger UI em `/api/docs` com especificação OpenAPI 3 **gerada dos mesmos schemas Zod** usados na validação — testável direto no navegador. |
+| **PWA** | **Instalável** (manifest, ícones maskable, atalhos), **service worker** que abre o app offline (tela de “sem conexão” que retoma sozinha quando a rede volta), aviso de conexão perdida e botão “Instalar app”. |
 | **UX** | Tema claro/escuro, layout responsivo (mobile e desktop), skeletons, toasts, modais acessíveis (`<dialog>` nativo), máscara monetária. |
 
 ## 🧱 Stack
@@ -47,6 +48,7 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 **Infra**
 - Docker Compose (Postgres + API + Nginx servindo o SPA e fazendo proxy de `/api`)
 - Playwright (testes end-to-end em desktop e mobile)
+- PWA com service worker próprio e Web Push (VAPID, biblioteca `web-push`)
 - GitHub Actions (typecheck, testes de integração, lint, build e E2E)
 
 ## 🏗️ Arquitetura
@@ -73,6 +75,7 @@ fintrack/
 │   │   │   ├── dashboard/
 │   │   │   ├── cards/           #   faturas de cartão (ciclo em lib/statements.ts)
 │   │   │   ├── categorization/  #   regras + sugestão de categoria (compartilhada)
+│   │   │   ├── push/            #   Web Push (assinaturas, envio, limpeza de expiradas)
 │   │   │   ├── reports/         #   relatório anual e comparação de períodos
 │   │   │   ├── imports/         #   parsers.ts → CSV/OFX (funções puras)
 │   │   │   ├── notifications/   #   sincronização idempotente + job periódico
@@ -146,6 +149,16 @@ npm run dev:web
 ```
 
 Acesse **http://localhost:5173** (o Vite faz proxy de `/api` para `http://localhost:3333`).
+
+### Notificações push (opcional)
+
+Gere um par de chaves VAPID e coloque em `api/.env` (no Docker, exporte as variáveis antes do `docker compose up`):
+
+```bash
+npm run vapid:generate --prefix api
+```
+
+O service worker só é registrado na **build de produção** (`npm run build --prefix web && npx --prefix web vite preview`, ou o Docker) e o push exige **HTTPS** fora de `localhost`. Sem as chaves, o app usa notificações do navegador enquanto estiver aberto. Os alertas novos são enviados pelo job periódico (`NOTIFICATIONS_JOB_MINUTES`, padrão 60).
 
 ### Testes
 
@@ -229,6 +242,9 @@ Base: `/api` · Autenticação: `Authorization: Bearer <accessToken>` · Valores
 | `PATCH` `DELETE` | `/category-rules/{id}` | Editar / excluir |
 | `POST` | `/category-rules/{id}/apply` | Recategorizar lançamentos existentes |
 | `GET` | `/categorization/suggest?description=&type=` | Sugerir categoria para uma descrição |
+| `GET` | `/push/public-key` | Chave pública VAPID (`enabled: false` sem configuração) |
+| `GET` `POST` `DELETE` | `/push/subscriptions` | Dispositivos com push / ativar / desativar |
+| `POST` | `/push/test` | Enviar notificação de teste |
 | `GET` | `/notifications` | Contas vencidas e a vencer, com resumo e contador de não lidas |
 | `POST` | `/notifications/{id}/read` · `/notifications/read-all` | Marcar como lida(s) |
 | `GET` | `/dashboard?month=` | Visão geral do mês |
@@ -245,9 +261,17 @@ curl -X POST http://localhost:3333/api/transactions \
 
 ## 🧪 Testes
 
-**API — 81 testes** (integração com banco real + unitários dos parsers): cobrindo: cadastro/login/validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários, CRUD de contas e categorias, cálculo de saldo com transferências e pendentes, regras de negócio dos lançamentos, parcelamento (incluindo 31/jan → 28/fev e distribuição de centavos), filtros/paginação/ordenação, exportação CSV, orçamentos, metas, dashboard a documentação (especificação OpenAPI válida, segurança das rotas e exemplos executáveis) e a importação: 40 casos de parsing (valores, datas, aspas, extratos de diferentes bancos, OFX SGML/XML), prévia, sugestão de categorias, duplicados, reimportação idempotente, mapeamento manual, validações e limites de tamanho; e as notificações: janela de antecedência, vencidas, contas pagas/excluídas/reagendadas, idempotência com sincronizações concorrentes, preferências, leitura e fuso horário.
+**API — 110 testes** (integração com banco real + unitários das regras puras):
+- **Autenticação e segurança:** cadastro, login, validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários
+- **Finanças:** saldos com transferências e pendentes, regras de lançamentos, parcelamento (31/jan → 28/fev, distribuição de centavos), filtros, paginação, ordenação, CSV, orçamentos, metas e dashboard
+- **Importação:** 40 casos de parsing (valores, datas, aspas, extratos de bancos diferentes, OFX SGML/XML), prévia, sugestão de categoria, duplicados, reimportação idempotente, mapeamento manual e limites
+- **Regras de categorização:** correspondência e especificidade, simulação, aplicação, prioridade sobre histórico/palavra-chave e uso na importação
+- **Relatórios:** totais e variação anual, categorias por mês, média do ano corrente, comparação de meses e anos
+- **Faturas:** ciclo (fechamento no mesmo mês ou no seguinte, virada de ano), compras na borda do fechamento, estornos, parcelas, status, pagamento total/parcial e validações
+- **Notificações e push:** janela de antecedência, contas e faturas, idempotência com sincronizações concorrentes, envio único, resumo, assinaturas expiradas (410) e falhas de rede (com `web-push` simulado)
+- **Documentação:** especificação OpenAPI validada, segurança das rotas e exemplos executáveis
 
-**End-to-end (Playwright) — 42 testes:**
+**End-to-end (Playwright) — 60 testes:**
 - **Autenticação:** cadastro, validação de formulário, login, erro de senha, sessão mantida após recarregar, logout, proteção de rotas e 404
 - **Dashboard:** indicadores, gráficos, orçamentos, navegação entre meses, tema escuro persistente e link para o Swagger
 - **Lançamentos:** criação pelo dashboard, validação, parcelamento com exclusão da série, filtros e busca refletidos na URL, edição, alternância de situação, ordenação e download do CSV
@@ -258,6 +282,7 @@ curl -X POST http://localhost:3333/api/transactions \
 - **Regras:** criação com simulação, recategorização dos existentes, aplicar depois, editar e excluir; sugestão no formulário sem sobrescrever a escolha do usuário; regra criada pela prévia da importação
 - **Importação:** OFX com revisão (editar descrição, trocar categoria, desmarcar) e reenvio sem duplicar; CSV com mapeamento manual de colunas; fatura de cartão com inversão de sinais; arquivo em windows-1252; avisos de linhas ignoradas
 - **Notificações:** contador no sino, aviso no dashboard, pagar pela notificação, marcar como lidas, abrir o lançamento, fechar com Esc/clique fora, preferências de antecedência e notificações do navegador sem repetição
+- **PWA e push:** manifest e ícones, abrir offline pelo cache e retomar quando a rede volta, aviso de conexão perdida, botão de instalar, ativar/desativar push e **mensagem push entregue ao service worker** (via protocolo do Chrome) exibindo a notificação
 - **Perfil:** troca de nome, troca de senha e exclusão de conta
 - **Mobile (Pixel 7):** sem rolagem horizontal em nenhuma página, menu lateral, lista no lugar da tabela, importação pelo celular e painel de notificações
 
@@ -265,8 +290,9 @@ No CI, o job E2E roda depois dos jobs da API e do frontend.
 
 ## 🗺️ Próximos passos (ideias)
 
-- Lembretes por e-mail (resumo diário) e push com service worker
-- Relatórios anuais e comparativos
+- Lembretes por e-mail (resumo diário)
+- Recuperação de senha por e-mail
+- Tipos do frontend gerados a partir do OpenAPI
 
 ## 📄 Licença
 

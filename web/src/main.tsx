@@ -5,7 +5,10 @@ import { Toaster } from 'sonner'
 import { AuthProvider } from '@/contexts/AuthContext'
 import { ThemeProvider, useTheme } from '@/contexts/ThemeContext'
 import App from './App'
+import { registerServiceWorker } from '@/lib/pwa'
 import './index.css'
+
+registerServiceWorker()
 
 const queryClient = new QueryClient({
   defaultOptions: {

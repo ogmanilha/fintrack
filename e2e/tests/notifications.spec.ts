@@ -90,6 +90,8 @@ test.describe('Notificações de contas a vencer', () => {
   test('envia notificação do navegador uma única vez por conta', async ({ page, user }) => {
     // Substitui a API de notificações para registrar as chamadas
     await page.addInitScript(() => {
+      // Sem PushManager, o app usa as notificações do navegador com a aba aberta
+      delete (window as unknown as { PushManager?: unknown }).PushManager;
       const w = window as unknown as { __shown: { title: string; body?: string }[]; Notification: unknown };
       w.__shown = JSON.parse(sessionStorage.getItem('__shown') ?? '[]');
       class FakeNotification {

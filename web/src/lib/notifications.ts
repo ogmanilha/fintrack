@@ -1,5 +1,6 @@
 import type { AppNotification } from './types'
 import { formatMoney } from './format'
+import { isPushActive } from './push'
 
 export function dueLabel(daysUntilDue: number) {
   if (daysUntilDue < -1) return `Venceu há ${-daysUntilDue} dias`
@@ -57,6 +58,7 @@ export function setBrowserNotifyEnabled(enabled: boolean) {
 /** Mostra cada alerta não lido uma única vez por dispositivo. Mais de 3 novos viram um resumo. */
 export function showBrowserNotifications(items: AppNotification[]) {
   if (!browserNotificationsSupported() || !isBrowserNotifyEnabled() || Notification.permission !== 'granted') return
+  if (isPushActive()) return // o push já entrega os alertas (inclusive com o app fechado)
   let shown: string[] = []
   try {
     shown = JSON.parse(localStorage.getItem(SHOWN_KEY) ?? '[]')

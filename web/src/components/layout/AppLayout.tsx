@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import {
-  ArrowLeftRight, BarChart3, BookOpen, Goal, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Sun, Tags, Upload, User as UserIcon, Wallet, X,
+  ArrowLeftRight, BarChart3, BookOpen, Download, Goal, WifiOff, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Sun, Tags, Upload, User as UserIcon, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -9,6 +9,8 @@ import { cn } from '@/lib/cn'
 import { useNotifications } from '@/hooks/queries'
 import { showBrowserNotifications } from '@/lib/notifications'
 import { NotificationBell } from '@/components/NotificationBell'
+import { useCanInstall, useOnline } from '@/hooks/usePwa'
+import { promptInstall } from '@/lib/pwa'
 
 const NAV = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
@@ -33,6 +35,7 @@ export function Logo() {
 function Sidebar({ onNavigate, showBell }: { onNavigate?: () => void; showBell?: boolean }) {
   const { user, logout } = useAuth()
   const { theme, toggle } = useTheme()
+  const installable = useCanInstall()
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     cn(
@@ -57,6 +60,12 @@ function Sidebar({ onNavigate, showBell }: { onNavigate?: () => void; showBell?:
         ))}
       </nav>
       <div className="space-y-1 border-t border-slate-200 pt-4 dark:border-slate-800">
+        {installable && (
+          <button type="button" onClick={promptInstall} className={linkClass({ isActive: false }) + ' w-full text-brand-600'}>
+            <Download className="h-4.5 w-4.5" />
+            Instalar app
+          </button>
+        )}
         <a href="/api/docs/" target="_blank" rel="noreferrer" className={linkClass({ isActive: false })}>
           <BookOpen className="h-4.5 w-4.5" />
           API (Swagger)
@@ -81,6 +90,7 @@ function Sidebar({ onNavigate, showBell }: { onNavigate?: () => void; showBell?:
 export function AppLayout() {
   const [open, setOpen] = useState(false)
   const { data: notifications } = useNotifications()
+  const online = useOnline()
 
   // Avisa pelo navegador (se o usuário ativou no Perfil) quando surgem contas a vencer
   useEffect(() => {
@@ -120,6 +130,11 @@ export function AppLayout() {
         </div>
       )}
 
+      {!online && (
+        <div role="status" className="sticky top-14 z-20 flex items-center justify-center gap-2 bg-slate-900 px-4 py-2 text-sm text-white lg:top-0 dark:bg-slate-700">
+          <WifiOff className="h-4 w-4" /> Você está offline — os dados exibidos podem estar desatualizados.
+        </div>
+      )}
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <Outlet />
       </main>
