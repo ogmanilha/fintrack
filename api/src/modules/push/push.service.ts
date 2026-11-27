@@ -3,8 +3,16 @@ import { env } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 
-const enabled = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
-if (enabled) webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY!, env.VAPID_PRIVATE_KEY!);
+let enabled = Boolean(env.VAPID_PUBLIC_KEY?.trim() && env.VAPID_PRIVATE_KEY?.trim());
+if (enabled) {
+  try {
+    webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY!.trim(), env.VAPID_PRIVATE_KEY!.trim());
+  } catch (err) {
+    // Chaves inválidas não derrubam o servidor: o push só fica desativado
+    enabled = false;
+    console.warn('Chaves VAPID inválidas — notificações push desativadas:', (err as Error).message);
+  }
+}
 
 export const pushEnabled = () => enabled;
 
