@@ -7,12 +7,12 @@ import { toPublicUser, verifyPassword } from '../auth/auth.service.js';
 
 export const userRoutes = Router();
 
-const updateMeSchema = z.object({
+export const updateMeSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   currency: z.enum(['BRL', 'USD', 'EUR']).optional(),
 });
 
-const deleteMeSchema = z.object({ password: z.string().min(1, 'Informe a senha') });
+export const deleteMeSchema = z.object({ password: z.string().min(1, 'Informe a senha') });
 
 userRoutes.get('/', async (req, res) => {
   const user = await prisma.user.findUnique({ where: { id: req.userId } });

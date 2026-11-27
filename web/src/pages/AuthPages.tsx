@@ -45,7 +45,12 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: Rea
             })}
           </ul>
         </div>
-        <p className="relative text-sm text-indigo-200">Projeto de portfólio · Node.js + React</p>
+        <p className="relative text-sm text-indigo-200">
+          Projeto de portfólio · Node.js + React ·{' '}
+          <a href="/api/docs/" target="_blank" rel="noreferrer" className="font-medium text-white underline-offset-4 hover:underline">
+            Documentação da API ↗
+          </a>
+        </p>
       </div>
 
       <div className="flex items-center justify-center px-4 py-12 sm:px-8">

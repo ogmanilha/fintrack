@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import {
-  ArrowLeftRight, Goal, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Sun, Tags, User as UserIcon, Wallet, X,
+  ArrowLeftRight, BookOpen, Goal, LayoutDashboard, LogOut, Menu, Moon, PiggyBank, Sun, Tags, User as UserIcon, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -51,6 +51,10 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
         ))}
       </nav>
       <div className="space-y-1 border-t border-slate-200 pt-4 dark:border-slate-800">
+        <a href="/api/docs/" target="_blank" rel="noreferrer" className={linkClass({ isActive: false })}>
+          <BookOpen className="h-4.5 w-4.5" />
+          API (Swagger)
+        </a>
         <button type="button" onClick={toggle} className={linkClass({ isActive: false }) + ' w-full'}>
           {theme === 'dark' ? <Sun className="h-4.5 w-4.5" /> : <Moon className="h-4.5 w-4.5" />}
           {theme === 'dark' ? 'Tema claro' : 'Tema escuro'}

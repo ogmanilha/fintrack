@@ -7,7 +7,7 @@ import * as service from './dashboard.service.js';
 
 export const dashboardRoutes = Router();
 
-const monthQuery = z.object({ month: month.default(() => currentMonth()) });
+export const monthQuery = z.object({ month: month.default(() => currentMonth()) });
 
 dashboardRoutes.get('/', validate({ query: monthQuery }), async (req, res) => {
   res.json(await service.overview(req.userId, res.locals.query.month));

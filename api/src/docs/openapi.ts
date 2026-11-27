@@ -1,0 +1,620 @@
+/**
+ * Especificação OpenAPI 3 gerada a partir dos mesmos schemas Zod usados na validação
+ * das rotas — a documentação não diverge do comportamento real da API.
+ */
+import { OpenAPIRegistry, OpenApiGeneratorV3, type RouteConfig } from '@asteasolutions/zod-to-openapi';
+import type { ZodTypeAny } from 'zod';
+import { z } from '../lib/zod.js';
+import { idParam } from '../lib/schemas.js';
+import { changePasswordSchema, loginSchema, registerSchema } from '../modules/auth/auth.schemas.js';
+import { deleteMeSchema, updateMeSchema } from '../modules/users/users.routes.js';
+import {
+  accountTypes,
+  createAccountSchema,
+  listAccountsQuery,
+  updateAccountSchema,
+} from '../modules/accounts/accounts.schemas.js';
+import {
+  createCategorySchema,
+  listCategoriesQuery,
+  updateCategorySchema,
+} from '../modules/categories/categories.schemas.js';
+import {
+  createTransactionSchema,
+  deleteTransactionQuery,
+  listTransactionsQuery,
+  updateTransactionSchema,
+} from '../modules/transactions/transactions.schemas.js';
+import {
+  copyBudgetsSchema,
+  listBudgetsQuery,
+  updateBudgetSchema,
+  upsertBudgetSchema,
+} from '../modules/budgets/budgets.schemas.js';
+import { contributeSchema, createGoalSchema, updateGoalSchema } from '../modules/goals/goals.schemas.js';
+import { monthQuery } from '../modules/dashboard/dashboard.routes.js';
+
+const registry = new OpenAPIRegistry();
+
+const bearerAuth = registry.registerComponent('securitySchemes', 'bearerAuth', {
+  type: 'http',
+  scheme: 'bearer',
+  bearerFormat: 'JWT',
+  description: 'Access token retornado por /auth/login, /auth/register ou /auth/refresh (validade de 15 min).',
+});
+
+registry.registerComponent('securitySchemes', 'refreshCookie', {
+  type: 'apiKey',
+  in: 'cookie',
+  name: 'ft_refresh',
+  description: 'Refresh token opaco em cookie httpOnly (path /api/auth), definido automaticamente no login.',
+});
+
+/* ------------------------------------------------------------------ */
+/* Schemas de resposta                                                 */
+/* ------------------------------------------------------------------ */
+
+const uuid = z.string().uuid();
+const dateTime = z.string().datetime();
+const cents = z.number().int().openapi({ description: 'Valor em centavos', example: 12990 });
+
+const ErrorResponse = registry.register(
+  'Error',
+  z.object({
+    error: z.object({
+      code: z.string().openapi({ example: 'VALIDATION_ERROR' }),
+      message: z.string().openapi({ example: 'Dados inválidos' }),
+      details: z
+        .array(z.object({ path: z.string(), message: z.string() }))
+        .optional()
+        .openapi({ example: [{ path: 'amount', message: 'Valor deve ser maior que zero' }] }),
+    }),
+  }),
+);
+
+const User = registry.register(
+  'User',
+  z.object({
+    id: uuid,
+    name: z.string().openapi({ example: 'Maria Silva' }),
+    email: z.string().email().openapi({ example: 'maria@exemplo.com' }),
+    currency: z.enum(['BRL', 'USD', 'EUR']),
+    createdAt: dateTime,
+  }),
+);
+
+const AuthResponse = registry.register(
+  'AuthResponse',
+  z.object({ user: User, accessToken: z.string().openapi({ example: 'eyJhbGciOiJIUzI1NiIs...' }) }),
+);
+
+const Account = registry.register(
+  'Account',
+  z.object({
+    id: uuid,
+    userId: uuid,
+    name: z.string().openapi({ example: 'Banco Principal' }),
+    type: z.enum(accountTypes),
+    initialBalance: cents,
+    balance: cents.openapi({ description: 'Saldo atual calculado (inicial + lançamentos efetivados)' }),
+    color: z.string().openapi({ example: '#6366f1' }),
+    archived: z.boolean(),
+    createdAt: dateTime,
+    updatedAt: dateTime,
+  }),
+);
+
+const Category = registry.register(
+  'Category',
+  z.object({
+    id: uuid,
+    userId: uuid,
+    name: z.string().openapi({ example: 'Alimentação' }),
+    type: z.enum(['INCOME', 'EXPENSE']),
+    color: z.string().openapi({ example: '#f97316' }),
+    icon: z.string().openapi({ example: 'utensils' }),
+    transactionCount: z.number().int().optional(),
+    createdAt: dateTime,
+    updatedAt: dateTime,
+  }),
+);
+
+const ref = z.object({ id: uuid, name: z.string(), color: z.string() });
+
+const Transaction = registry.register(
+  'Transaction',
+  z.object({
+    id: uuid,
+    type: z.enum(['INCOME', 'EXPENSE', 'TRANSFER']),
+    description: z.string().openapi({ example: 'Supermercado' }),
+    amount: cents,
+    date: dateTime,
+    paid: z.boolean(),
+    notes: z.string().nullable(),
+    accountId: uuid,
+    destinationAccountId: uuid.nullable(),
+    categoryId: uuid.nullable(),
+    seriesId: uuid.nullable().openapi({ description: 'Agrupa parcelas/recorrências criadas juntas' }),
+    installment: z.number().int().nullable(),
+    installments: z.number().int().nullable(),
+    account: ref,
+    destinationAccount: ref.nullable(),
+    category: ref.extend({ icon: z.string(), type: z.enum(['INCOME', 'EXPENSE']) }).nullable(),
+    createdAt: dateTime,
+    updatedAt: dateTime,
+  }),
+);
+
+const Summary = z.object({ income: cents, expense: cents, balance: cents });
+
+const TransactionPage = registry.register(
+  'TransactionPage',
+  z.object({
+    data: z.array(Transaction),
+    meta: z.object({
+      page: z.number().int(),
+      pageSize: z.number().int(),
+      total: z.number().int(),
+      totalPages: z.number().int(),
+    }),
+    summary: Summary,
+  }),
+);
+
+const Budget = registry.register(
+  'Budget',
+  z.object({
+    id: uuid,
+    categoryId: uuid,
+    month: z.string().openapi({ example: '2026-11' }),
+    amount: cents,
+    spent: cents,
+    remaining: cents,
+    percentage: z.number().openapi({ example: 45.5 }),
+    category: z.object({ id: uuid, name: z.string(), color: z.string(), icon: z.string() }),
+  }),
+);
+
+const Goal = registry.register(
+  'Goal',
+  z.object({
+    id: uuid,
+    name: z.string().openapi({ example: 'Reserva de emergência' }),
+    targetAmount: cents,
+    savedAmount: cents,
+    deadline: dateTime.nullable(),
+    color: z.string(),
+    progress: z.number().openapi({ description: 'Percentual concluído (0–100)', example: 53.3 }),
+    completed: z.boolean(),
+    monthlyNeeded: cents.nullable().openapi({ description: 'Quanto guardar por mês para atingir o prazo' }),
+  }),
+);
+
+const MonthTotals = z.object({
+  income: cents,
+  expense: cents,
+  balance: cents,
+  pendingIncome: cents,
+  pendingExpense: cents,
+});
+
+const EvolutionPoint = registry.register(
+  'EvolutionPoint',
+  z.object({ month: z.string().openapi({ example: '2026-11' }), income: cents, expense: cents, balance: cents }),
+);
+
+const CategoryExpense = registry.register(
+  'CategoryExpense',
+  z.object({
+    categoryId: uuid.nullable(),
+    name: z.string(),
+    color: z.string(),
+    amount: cents,
+    percentage: z.number(),
+  }),
+);
+
+const Dashboard = registry.register(
+  'Dashboard',
+  z.object({
+    month: z.string(),
+    totalBalance: cents,
+    accounts: z.array(Account.pick({ id: true, name: true, color: true, type: true, balance: true })),
+    current: MonthTotals,
+    previous: MonthTotals,
+    expensesByCategory: z.array(CategoryExpense),
+    evolution: z.array(EvolutionPoint),
+    budgets: z.array(Budget),
+    recentTransactions: z.array(Transaction),
+    upcomingTransactions: z.array(Transaction),
+  }),
+);
+
+/* ------------------------------------------------------------------ */
+/* Helpers                                                             */
+/* ------------------------------------------------------------------ */
+
+const json = (schema: ZodTypeAny, description: string, example?: unknown) => ({
+  description,
+  content: { 'application/json': { schema, ...(example !== undefined ? { example } : {}) } },
+});
+
+const err = (description: string, code: string, message: string) =>
+  json(ErrorResponse, description, { error: { code, message } });
+
+const errors = {
+  401: err('Não autenticado ou token expirado', 'UNAUTHORIZED', 'Token de acesso inválido ou expirado'),
+  404: err('Recurso não encontrado', 'NOT_FOUND', 'Recurso não encontrado(a)'),
+  422: json(ErrorResponse, 'Dados inválidos ou regra de negócio violada'),
+};
+
+const noContent = { 204: { description: 'Sem conteúdo' } };
+
+type PathOptions = Omit<RouteConfig, 'method' | 'path' | 'request'> & {
+  body?: ZodTypeAny;
+  /** Exemplo exibido no "Try it out" (substitui o gerado automaticamente). */
+  example?: unknown;
+  query?: z.AnyZodObject;
+  params?: z.AnyZodObject;
+  public?: boolean;
+};
+
+function path(method: RouteConfig['method'], route: string, opts: PathOptions) {
+  const { body, example, query, params, public: isPublic, responses, ...rest } = opts;
+  registry.registerPath({
+    method,
+    path: route,
+    security: isPublic ? [] : [{ [bearerAuth.name]: [] }],
+    request: {
+      ...(params ? { params } : {}),
+      ...(query ? { query } : {}),
+      ...(body ? { body: { required: true, content: { 'application/json': { schema: body, ...(example ? { example } : {}) } } } } : {}),
+    },
+    responses: { ...responses, ...(isPublic ? {} : { 401: errors[401] }) },
+    ...rest,
+  });
+}
+
+/* ------------------------------------------------------------------ */
+/* Rotas                                                               */
+/* ------------------------------------------------------------------ */
+
+path('get', '/health', {
+  tags: ['Sistema'],
+  summary: 'Health check',
+  public: true,
+  responses: { 200: json(z.object({ status: z.literal('ok'), uptime: z.number() }), 'API no ar') },
+});
+
+// Auth
+const setCookie = {
+  'Set-Cookie': { description: 'Cookie httpOnly `ft_refresh` com o refresh token', schema: { type: 'string' as const } },
+};
+
+path('post', '/auth/register', {
+  tags: ['Autenticação'],
+  summary: 'Cadastrar usuário',
+  description: 'Cria o usuário com 13 categorias padrão e uma conta "Carteira". Limitado a 20 requisições / 15 min por IP.',
+  public: true,
+  body: registerSchema,
+  example: { name: 'Maria Silva', email: 'maria@exemplo.com', password: 'senha1234' },
+  responses: {
+    201: { ...json(AuthResponse, 'Usuário criado'), headers: setCookie },
+    409: err('E-mail já cadastrado', 'CONFLICT', 'Este e-mail já está cadastrado'),
+    422: errors[422],
+    429: err('Muitas tentativas', 'TOO_MANY_REQUESTS', 'Muitas tentativas. Tente novamente mais tarde.'),
+  },
+});
+
+path('post', '/auth/login', {
+  tags: ['Autenticação'],
+  summary: 'Login',
+  public: true,
+  body: loginSchema,
+  example: { email: 'demo@fintrack.dev', password: 'demo1234' },
+  responses: {
+    200: { ...json(AuthResponse, 'Autenticado'), headers: setCookie },
+    401: err('Credenciais inválidas', 'UNAUTHORIZED', 'E-mail ou senha incorretos'),
+    422: errors[422],
+    429: err('Muitas tentativas', 'TOO_MANY_REQUESTS', 'Muitas tentativas. Tente novamente mais tarde.'),
+  },
+});
+
+path('post', '/auth/refresh', {
+  tags: ['Autenticação'],
+  summary: 'Renovar access token',
+  description:
+    'Usa o cookie `ft_refresh` e o **rotaciona**. Reutilizar um refresh token já usado revoga todas as sessões do usuário.',
+  public: true,
+  security: [{ refreshCookie: [] }],
+  responses: {
+    200: { ...json(AuthResponse, 'Novo access token'), headers: setCookie },
+    401: err('Sessão inválida ou expirada', 'UNAUTHORIZED', 'Sessão inválida'),
+  },
+});
+
+path('post', '/auth/logout', {
+  tags: ['Autenticação'],
+  summary: 'Logout',
+  description: 'Revoga o refresh token do cookie e o remove.',
+  public: true,
+  security: [{ refreshCookie: [] }],
+  responses: noContent,
+});
+
+path('post', '/auth/password', {
+  tags: ['Autenticação'],
+  summary: 'Alterar senha',
+  description: 'Encerra todas as outras sessões, mantendo a atual.',
+  body: changePasswordSchema,
+  example: { currentPassword: 'demo1234', newPassword: 'novaSenha123' },
+  responses: { ...noContent, 422: errors[422] },
+});
+
+// Perfil
+path('get', '/me', { tags: ['Perfil'], summary: 'Usuário autenticado', responses: { 200: json(User, 'Perfil') } });
+path('patch', '/me', {
+  tags: ['Perfil'],
+  summary: 'Atualizar perfil',
+  body: updateMeSchema,
+  example: { name: 'Maria Souza', currency: 'BRL' },
+  responses: { 200: json(User, 'Perfil atualizado'), 422: errors[422] },
+});
+path('delete', '/me', {
+  tags: ['Perfil'],
+  summary: 'Excluir conta',
+  description: 'Remove permanentemente o usuário e todos os seus dados. Exige a senha.',
+  body: deleteMeSchema,
+  example: { password: 'senha1234' },
+  responses: noContent,
+});
+
+// Contas
+path('get', '/accounts', {
+  tags: ['Contas'],
+  summary: 'Listar contas com saldo',
+  query: listAccountsQuery,
+  responses: { 200: json(z.array(Account), 'Contas') },
+});
+path('post', '/accounts', {
+  tags: ['Contas'],
+  summary: 'Criar conta',
+  body: createAccountSchema,
+  example: { name: 'Nubank', type: 'CHECKING', initialBalance: 150000, color: '#8b5cf6' },
+  responses: { 201: json(Account.omit({ balance: true }), 'Conta criada'), 409: err('Nome já usado', 'CONFLICT', 'Registro já existe'), 422: errors[422] },
+});
+path('get', '/accounts/{id}', {
+  tags: ['Contas'],
+  summary: 'Detalhar conta',
+  params: idParam,
+  responses: { 200: json(Account, 'Conta'), 404: errors[404] },
+});
+path('patch', '/accounts/{id}', {
+  tags: ['Contas'],
+  summary: 'Editar ou arquivar conta',
+  params: idParam,
+  body: updateAccountSchema,
+  example: { name: 'Nubank PJ', archived: false },
+  responses: { 200: json(Account.omit({ balance: true }), 'Conta atualizada'), 404: errors[404], 422: errors[422] },
+});
+path('delete', '/accounts/{id}', {
+  tags: ['Contas'],
+  summary: 'Excluir conta',
+  description: 'Exclui também todos os lançamentos da conta. Para manter o histórico, prefira arquivar.',
+  params: idParam,
+  responses: { ...noContent, 404: errors[404] },
+});
+
+// Categorias
+path('get', '/categories', {
+  tags: ['Categorias'],
+  summary: 'Listar categorias',
+  query: listCategoriesQuery,
+  responses: { 200: json(z.array(Category), 'Categorias') },
+});
+path('post', '/categories', {
+  tags: ['Categorias'],
+  summary: 'Criar categoria',
+  body: createCategorySchema,
+  example: { name: 'Pets', type: 'EXPENSE', color: '#f59e0b', icon: 'paw-print' },
+  responses: { 201: json(Category, 'Categoria criada'), 409: err('Já existe', 'CONFLICT', 'Registro já existe'), 422: errors[422] },
+});
+path('patch', '/categories/{id}', {
+  tags: ['Categorias'],
+  summary: 'Editar categoria',
+  params: idParam,
+  body: updateCategorySchema,
+  example: { name: 'Animais', color: '#f97316' },
+  responses: { 200: json(Category, 'Categoria atualizada'), 404: errors[404], 422: errors[422] },
+});
+path('delete', '/categories/{id}', {
+  tags: ['Categorias'],
+  summary: 'Excluir categoria',
+  description: 'Os lançamentos ficam sem categoria; os orçamentos da categoria são removidos.',
+  params: idParam,
+  responses: { ...noContent, 404: errors[404] },
+});
+
+// Lançamentos
+path('get', '/transactions', {
+  tags: ['Lançamentos'],
+  summary: 'Listar lançamentos',
+  description: 'Paginado, com filtros, ordenação e resumo (receitas/despesas) do conjunto filtrado.',
+  query: listTransactionsQuery,
+  responses: { 200: json(TransactionPage, 'Página de lançamentos'), 422: errors[422] },
+});
+path('get', '/transactions/export', {
+  tags: ['Lançamentos'],
+  summary: 'Exportar CSV',
+  description: 'Aceita os mesmos filtros da listagem (paginação ignorada). Separador `;` e UTF-8 com BOM (Excel).',
+  query: listTransactionsQuery,
+  responses: { 200: { description: 'Arquivo CSV', content: { 'text/csv': { schema: z.string() } } } },
+});
+path('post', '/transactions', {
+  tags: ['Lançamentos'],
+  summary: 'Criar lançamento',
+  description:
+    '`recurrence.mode = REPEAT` repete o valor por N meses; `INSTALLMENTS` divide o total em N parcelas ' +
+    '(centavos restantes vão na 1ª). Ocorrências futuras são criadas como pendentes. Sempre retorna um array.',
+  body: createTransactionSchema,
+  example: {
+    type: 'EXPENSE',
+    description: 'Notebook',
+    amount: 450000,
+    date: '2026-11-27T12:00:00.000Z',
+    paid: true,
+    notes: 'Parcelado em 10x',
+    accountId: '<id de GET /accounts>',
+    categoryId: '<id de GET /categories?type=EXPENSE>',
+    recurrence: { mode: 'INSTALLMENTS', count: 10 },
+  },
+  responses: { 201: json(z.array(Transaction), 'Lançamento(s) criado(s)'), 422: errors[422] },
+});
+path('get', '/transactions/{id}', {
+  tags: ['Lançamentos'],
+  summary: 'Detalhar lançamento',
+  params: idParam,
+  responses: { 200: json(Transaction, 'Lançamento'), 404: errors[404] },
+});
+path('patch', '/transactions/{id}', {
+  tags: ['Lançamentos'],
+  summary: 'Editar lançamento',
+  params: idParam,
+  body: updateTransactionSchema,
+  example: { paid: true, amount: 45990 },
+  responses: { 200: json(Transaction, 'Lançamento atualizado'), 404: errors[404], 422: errors[422] },
+});
+path('delete', '/transactions/{id}', {
+  tags: ['Lançamentos'],
+  summary: 'Excluir lançamento',
+  description: 'Com `scope=series`, exclui todas as ocorrências da mesma série de parcelas/recorrência.',
+  params: idParam,
+  query: deleteTransactionQuery,
+  responses: { 200: json(z.object({ deleted: z.number().int() }), 'Quantidade excluída'), 404: errors[404] },
+});
+
+// Orçamentos
+path('get', '/budgets', {
+  tags: ['Orçamentos'],
+  summary: 'Orçamentos do mês',
+  query: listBudgetsQuery,
+  responses: { 200: json(z.array(Budget), 'Orçamentos com gasto calculado'), 422: errors[422] },
+});
+path('post', '/budgets', {
+  tags: ['Orçamentos'],
+  summary: 'Criar ou atualizar orçamento',
+  description: 'Upsert por (categoria, mês). Apenas categorias de despesa.',
+  body: upsertBudgetSchema,
+  example: { categoryId: '<id de categoria de despesa>', month: '2026-11', amount: 120000 },
+  responses: { 201: json(Budget.omit({ spent: true, remaining: true, percentage: true, category: true }), 'Orçamento salvo'), 422: errors[422] },
+});
+path('post', '/budgets/copy', {
+  tags: ['Orçamentos'],
+  summary: 'Copiar orçamentos entre meses',
+  description: 'Não sobrescreve orçamentos que já existem no mês de destino.',
+  body: copyBudgetsSchema,
+  example: { from: '2026-10', to: '2026-11' },
+  responses: { 200: json(z.object({ copied: z.number().int() }), 'Quantidade copiada'), 422: errors[422] },
+});
+path('patch', '/budgets/{id}', {
+  tags: ['Orçamentos'],
+  summary: 'Alterar limite',
+  params: idParam,
+  body: updateBudgetSchema,
+  example: { amount: 150000 },
+  responses: { 200: json(Budget.omit({ spent: true, remaining: true, percentage: true, category: true }), 'Atualizado'), 404: errors[404] },
+});
+path('delete', '/budgets/{id}', {
+  tags: ['Orçamentos'],
+  summary: 'Remover orçamento',
+  params: idParam,
+  responses: { ...noContent, 404: errors[404] },
+});
+
+// Metas
+path('get', '/goals', { tags: ['Metas'], summary: 'Listar metas', responses: { 200: json(z.array(Goal), 'Metas') } });
+path('post', '/goals', {
+  tags: ['Metas'],
+  summary: 'Criar meta',
+  body: createGoalSchema,
+  example: { name: 'Viagem de férias', targetAmount: 800000, savedAmount: 0, deadline: '2027-07-01T12:00:00.000Z', color: '#0ea5e9' },
+  responses: { 201: json(Goal, 'Meta criada'), 422: errors[422] },
+});
+path('patch', '/goals/{id}', {
+  tags: ['Metas'],
+  summary: 'Editar meta',
+  params: idParam,
+  body: updateGoalSchema,
+  example: { targetAmount: 900000 },
+  responses: { 200: json(Goal, 'Meta atualizada'), 404: errors[404], 422: errors[422] },
+});
+path('post', '/goals/{id}/contribute', {
+  tags: ['Metas'],
+  summary: 'Aportar ou resgatar',
+  description: 'Valor positivo deposita; negativo resgata (não pode deixar o saldo da meta negativo).',
+  params: idParam,
+  body: contributeSchema,
+  example: { amount: 50000 },
+  responses: { 200: json(Goal, 'Meta atualizada'), 404: errors[404], 422: errors[422] },
+});
+path('delete', '/goals/{id}', {
+  tags: ['Metas'],
+  summary: 'Excluir meta',
+  params: idParam,
+  responses: { ...noContent, 404: errors[404] },
+});
+
+// Dashboard
+path('get', '/dashboard', {
+  tags: ['Dashboard'],
+  summary: 'Visão geral do mês',
+  description: 'Sem `month`, usa o mês corrente.',
+  query: monthQuery,
+  responses: { 200: json(Dashboard, 'Resumo'), 422: errors[422] },
+});
+path('get', '/dashboard/evolution', {
+  tags: ['Dashboard'],
+  summary: 'Evolução mensal',
+  description: 'Receitas e despesas dos últimos `months` meses (1–24) até `month`.',
+  query: monthQuery.extend({ months: z.coerce.number().int().min(1).max(24).default(12) }),
+  responses: { 200: json(z.array(EvolutionPoint), 'Série mensal'), 422: errors[422] },
+});
+path('get', '/dashboard/expenses-by-category', {
+  tags: ['Dashboard'],
+  summary: 'Despesas por categoria',
+  query: monthQuery,
+  responses: { 200: json(z.array(CategoryExpense), 'Despesas agrupadas'), 422: errors[422] },
+});
+
+/* ------------------------------------------------------------------ */
+
+let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
+
+export function getOpenApiDocument() {
+  cached ??= new OpenApiGeneratorV3(registry.definitions).generateDocument({
+    openapi: '3.0.3',
+    info: {
+      title: 'FinTrack API',
+      version: '1.0.0',
+      description:
+        'API REST de gestão financeira pessoal.\n\n' +
+        '**Como testar aqui:** chame `POST /auth/login` (conta demo: `demo@fintrack.dev` / `demo1234`), ' +
+        'copie o `accessToken` e clique em **Authorize**.\n\n' +
+        'Todos os valores monetários estão em **centavos** (inteiros). Datas em ISO 8601 (UTC). ' +
+        'Erros seguem o formato `{ "error": { "code", "message", "details?" } }`.',
+    },
+    servers: [{ url: '/api' }],
+    tags: [
+      { name: 'Autenticação' },
+      { name: 'Perfil' },
+      { name: 'Dashboard' },
+      { name: 'Contas' },
+      { name: 'Categorias' },
+      { name: 'Lançamentos' },
+      { name: 'Orçamentos' },
+      { name: 'Metas' },
+      { name: 'Sistema' },
+    ],
+  });
+  return cached;
+}

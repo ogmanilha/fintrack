@@ -20,6 +20,7 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 | **Orçamentos** | Limite mensal por categoria de despesa, com gasto, restante e percentual. Copiar orçamentos do mês anterior. |
 | **Metas** | Valor alvo, prazo, aportes e resgates, progresso e quanto guardar por mês para cumprir o prazo. |
 | **Perfil** | Nome, moeda (BRL/USD/EUR), senha, exclusão de conta. |
+| **Documentação** | Swagger UI em `/api/docs` com especificação OpenAPI 3 **gerada dos mesmos schemas Zod** usados na validação — testável direto no navegador. |
 | **UX** | Tema claro/escuro, layout responsivo (mobile e desktop), skeletons, toasts, modais acessíveis (`<dialog>` nativo), máscara monetária. |
 
 ## 🧱 Stack
@@ -28,6 +29,7 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 - Node.js 22 · Express 5 · TypeScript
 - PostgreSQL 16 · Prisma ORM
 - Zod (validação de env, body, query e params)
+- OpenAPI 3 + Swagger UI (gerado com `zod-to-openapi`)
 - JWT + bcrypt · Helmet · CORS · rate limiting nas rotas de auth
 - Vitest + Supertest (testes de integração com banco real)
 
@@ -52,6 +54,7 @@ fintrack/
 │   │   └── seed.ts              # Usuário demo com 6 meses de histórico
 │   ├── src/
 │   │   ├── config/env.ts        # Variáveis de ambiente validadas com Zod
+│   │   ├── docs/openapi.ts      # Especificação OpenAPI (Swagger) a partir dos schemas Zod
 │   │   ├── lib/                 # prisma, erros, datas, schemas comuns
 │   │   ├── middlewares/         # auth (JWT), validate (Zod), error-handler
 │   │   ├── modules/             # Um diretório por domínio
@@ -84,6 +87,7 @@ fintrack/
 - **Refresh token opaco**, armazenado como HMAC-SHA256 no banco; rotação a cada uso e revogação em cascata ao detectar reuso.
 - **Erros padronizados**: `{ "error": { "code", "message", "details?" } }` com 401/404/409/422 adequados.
 - **Proteção contra CSV injection** na exportação.
+- **Documentação como código** — a especificação OpenAPI reaproveita os schemas Zod das rotas; um teste valida o documento contra a especificação OpenAPI e garante que os exemplos funcionam.
 
 ## 🚀 Como rodar
 
@@ -139,11 +143,23 @@ npm test
 
 ## 📡 API
 
+### 📘 Documentação interativa (Swagger)
+
+Com a API rodando, acesse:
+
+- **Swagger UI:** http://localhost:3333/api/docs (ou `/api/docs` pelo frontend: http://localhost:5173/api/docs, http://localhost:8080/api/docs no Docker)
+- **Especificação OpenAPI (JSON):** `/api/docs/openapi.json` — importável no Postman, Insomnia ou geradores de cliente.
+
+Para testar rotas protegidas: execute `POST /auth/login` com a conta demo (o exemplo já vem preenchido), copie o `accessToken`, clique em **Authorize** e cole o token. A autorização persiste entre recarregamentos.
+
+### Resumo das rotas
+
 Base: `/api` · Autenticação: `Authorization: Bearer <accessToken>` · Valores em **centavos**.
 
 | Método | Rota | Descrição |
 |---|---|---|
 | `GET` | `/health` | Health check |
+| `GET` | `/docs` · `/docs/openapi.json` | Swagger UI · especificação OpenAPI 3 |
 | `POST` | `/auth/register` | Cadastro (cria categorias e conta padrão) |
 | `POST` | `/auth/login` | Login |
 | `POST` | `/auth/refresh` | Novo access token (cookie de refresh) |
@@ -179,11 +195,10 @@ curl -X POST http://localhost:3333/api/transactions \
 
 ## 🧪 Testes
 
-24 testes de integração cobrindo: cadastro/login/validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários, CRUD de contas e categorias, cálculo de saldo com transferências e pendentes, regras de negócio dos lançamentos, parcelamento (incluindo 31/jan → 28/fev e distribuição de centavos), filtros/paginação/ordenação, exportação CSV, orçamentos, metas e dashboard.
+28 testes de integração cobrindo: cadastro/login/validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários, CRUD de contas e categorias, cálculo de saldo com transferências e pendentes, regras de negócio dos lançamentos, parcelamento (incluindo 31/jan → 28/fev e distribuição de centavos), filtros/paginação/ordenação, exportação CSV, orçamentos, metas, dashboard e a documentação (especificação OpenAPI válida, segurança das rotas e exemplos executáveis).
 
 ## 🗺️ Próximos passos (ideias)
 
-- Documentação OpenAPI/Swagger gerada a partir dos schemas Zod
 - Importação de extratos (CSV/OFX)
 - Testes E2E com Playwright no CI
 - Notificações de contas a vencer

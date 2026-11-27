@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import swaggerUi from 'swagger-ui-express';
+import { getOpenApiDocument } from './docs/openapi.js';
 import { authenticate } from './middlewares/auth.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { userRoutes } from './modules/users/users.routes.js';
@@ -14,6 +16,19 @@ export const routes = Router();
 routes.get('/health', (_req, res) => {
   res.json({ status: 'ok', uptime: process.uptime() });
 });
+
+// Documentação (pública)
+routes.get('/docs/openapi.json', (_req, res) => {
+  res.json(getOpenApiDocument());
+});
+routes.use(
+  '/docs',
+  swaggerUi.serve,
+  swaggerUi.setup(getOpenApiDocument(), {
+    customSiteTitle: 'FinTrack API — Documentação',
+    swaggerOptions: { persistAuthorization: true, displayRequestDuration: true, tryItOutEnabled: true },
+  }),
+);
 
 routes.use('/auth', authRoutes);
 
