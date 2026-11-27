@@ -16,7 +16,7 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 | **Dashboard** | Saldo total, receitas/despesas do mês com variação vs. mês anterior, evolução de 6 meses, despesas por categoria (donut), últimos lançamentos, pendentes, progresso dos orçamentos e saldo por conta. |
 | **Lançamentos** | Receitas, despesas e transferências entre contas. **Parcelamento** (divide o total, distribuindo centavos) e **repetição mensal**. Status pago/pendente, filtros (mês, tipo, conta, categoria, situação, busca), ordenação, paginação, filtros na URL e **exportação CSV** (compatível com Excel). |
 | **Importação de extratos** | **OFX** (1.x SGML e 2.x XML, conta e cartão) e **CSV** com detecção automática de separador, cabeçalho e colunas (valor único ou débito/crédito), formatos de data e valor brasileiros e americanos, arquivos em UTF-8 ou windows-1252. Prévia editável com **categoria sugerida** (pelo seu histórico e por palavras-chave), detecção de **duplicados** e reimportação segura — o mesmo arquivo nunca duplica lançamentos. Mapeamento manual de colunas quando o CSV não é reconhecido. |
-| **Notificações** | Alertas de **contas a vencer e vencidas** (despesas pendentes) com sino e contador de não lidas, painel com "Marcar como pago", aviso no dashboard e **notificações push** (chegam com o app fechado; uma vez por alerta, resumidas quando são muitas). Inclui faturas de cartão a vencer. Antecedência configurável (0–30 dias) no perfil. Os alertas somem sozinhos quando a conta é paga, excluída ou reagendada. |
+| **Notificações** | Alertas de **contas a vencer e vencidas** (despesas pendentes) com sino e contador de não lidas, painel com "Marcar como pago", aviso no dashboard e **notificações push** (chegam com o app fechado; uma vez por alerta, resumidas quando são muitas). Inclui faturas de cartão a vencer, **orçamentos do mês** que atingem o limite de aviso (80% por padrão) ou estouram e **saldo previsto negativo** nos próximos 30 dias. Antecedência, percentual e cada tipo de alerta configuráveis no perfil. Os alertas somem sozinhos quando a conta é paga, excluída ou reagendada. |
 | **Previsão de saldo** | Projeção dia a dia (30/60/90 dias) do saldo das contas líquidas com pendências (atrasadas entram hoje), parcelas, repetições e **faturas de cartão no vencimento**; modo opcional com a **média dos últimos 3 meses**. Alerta de saldo negativo, menor saldo, gráfico que fica vermelho abaixo de zero, lista de eventos com saldo ao fim de cada dia e resumo no dashboard. |
 | **Relatórios** | **Anual:** receitas, despesas, saldo e taxa de poupança comparados ao ano anterior, gráfico mês a mês, melhor/pior mês, maior categoria, maiores gastos e **mapa de calor categoria × mês** com média mensal e variação — exportável em CSV. **Comparar períodos:** mês × mês ou ano × ano, por categoria, ordenado pela maior diferença. |
 | **Regras de categorização** | “Descrição contém / começa com / é igual a … → categoria”, com **simulação ao vivo** de quantos lançamentos correspondem e opção de recategorizar os existentes. Aplicadas na importação e sugeridas no formulário de lançamento (prioridade: regra → histórico → palavra-chave). Criação direto da prévia da importação, já aplicando às linhas parecidas. |
@@ -264,7 +264,7 @@ curl -X POST http://localhost:3333/api/transactions \
 
 ## 🧪 Testes
 
-**API — 110 testes** (integração com banco real + unitários das regras puras):
+**API — 120 testes** (integração com banco real + unitários das regras puras):
 - **Autenticação e segurança:** cadastro, login, validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários
 - **Finanças:** saldos com transferências e pendentes, regras de lançamentos, parcelamento (31/jan → 28/fev, distribuição de centavos), filtros, paginação, ordenação, CSV, orçamentos, metas e dashboard
 - **Importação:** 40 casos de parsing (valores, datas, aspas, extratos de bancos diferentes, OFX SGML/XML), prévia, sugestão de categoria, duplicados, reimportação idempotente, mapeamento manual e limites
@@ -272,16 +272,18 @@ curl -X POST http://localhost:3333/api/transactions \
 - **Previsão:** saldo inicial sem cartões, pendências e atrasadas, faturas (inclusive parcelas futuras), transferências sem contar em dobro, modo média e validações
 - **Relatórios:** totais e variação anual, categorias por mês, média do ano corrente, comparação de meses e anos
 - **Faturas:** ciclo (fechamento no mesmo mês ou no seguinte, virada de ano), compras na borda do fechamento, estornos, parcelas, status, pagamento total/parcial e validações
+- **Alertas:** orçamento no percentual configurado → estourado → resolvido ao aumentar o limite; só o mês atual; saldo previsto negativo com valor atualizado sem duplicar e resolvido ao agendar receita; preferências e textos do push
 - **Notificações e push:** janela de antecedência, contas e faturas, idempotência com sincronizações concorrentes, envio único, resumo, assinaturas expiradas (410) e falhas de rede (com `web-push` simulado)
 - **Documentação:** especificação OpenAPI validada, segurança das rotas e exemplos executáveis
 
-**End-to-end (Playwright) — 60 testes:**
+**End-to-end (Playwright) — 66 testes:**
 - **Autenticação:** cadastro, validação de formulário, login, erro de senha, sessão mantida após recarregar, logout, proteção de rotas e 404
 - **Dashboard:** indicadores, gráficos, orçamentos, navegação entre meses, tema escuro persistente e link para o Swagger
 - **Lançamentos:** criação pelo dashboard, validação, parcelamento com exclusão da série, filtros e busca refletidos na URL, edição, alternância de situação, ordenação e download do CSV
 - **Contas e categorias:** saldos após transferência, transferência para a própria conta bloqueada, arquivamento, exclusão e categoria nova usada num lançamento
 - **Orçamentos e metas:** percentual gasto, alerta de limite estourado, cópia do mês anterior, aportes, resgate inválido e meta concluída
 - **Faturas:** configuração do cartão no formulário, fatura fechada com pagamento total e parcial, saldo da conta pagadora, cartão sem ciclo e atalho "Pagar fatura" pelo sino
+- **Alertas:** orçamento a 85% e estourado (lançado pela interface) com atalho para Orçamentos, saldo previsto negativo com atalho para a previsão e preferências no perfil
 - **Previsão:** aviso de saldo negativo, indicadores, eventos agrupados por dia com link, horizonte e modo média na URL e resumo no dashboard
 - **Relatórios:** indicadores e variação vs. ano anterior, destaques, tabela categoria × mês, alternância receitas/despesas, exportação CSV, estado vazio e comparação de anos e meses
 - **Regras:** criação com simulação, recategorização dos existentes, aplicar depois, editar e excluir; sugestão no formulário sem sobrescrever a escolha do usuário; regra criada pela prévia da importação
