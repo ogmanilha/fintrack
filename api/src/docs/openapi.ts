@@ -37,6 +37,7 @@ import { commitImportSchema, previewImportSchema } from '../modules/imports/impo
 import { annualQuery, compareFields } from '../modules/reports/reports.schemas.js';
 import { listStatementsQuery, payStatementSchema, statementParams } from '../modules/cards/cards.schemas.js';
 import { subscriptionSchema, unsubscribeSchema } from '../modules/push/push.routes.js';
+import { forecastQuery } from '../modules/forecast/forecast.schemas.js';
 import { createRuleSchema, matchTypes, ruleInputSchema, suggestQuery, updateRuleSchema } from '../modules/categorization/rules.schemas.js';
 
 const registry = new OpenAPIRegistry();
@@ -1018,6 +1019,56 @@ path('post', '/push/test', {
   },
 });
 
+// Previsão
+const Forecast = registry.register(
+  'Forecast',
+  z.object({
+    from: z.string().openapi({ example: '2026-11-27' }),
+    to: z.string(),
+    days: z.number().int(),
+    mode: z.enum(['scheduled', 'average']),
+    startingBalance: cents.openapi({ description: 'Soma dos saldos atuais das contas líquidas (todas exceto cartões)' }),
+    accounts: z.array(z.object({ id: uuid, name: z.string(), color: z.string(), balance: cents })),
+    averages: z
+      .object({ dailyIncome: cents, dailyExpense: cents, windowDays: z.number().int() })
+      .nullable()
+      .openapi({ description: 'Só no modo `average`' }),
+    summary: z.object({
+      endBalance: cents,
+      totalIn: cents,
+      totalOut: cents,
+      lowest: z.object({ date: z.string(), balance: cents }),
+      firstNegative: z.object({ date: z.string(), balance: cents }).nullable(),
+      overdueCount: z.number().int(),
+    }),
+    daily: z.array(z.object({ date: z.string(), balance: cents, inflow: cents, outflow: cents })),
+    events: z.array(
+      z.object({
+        date: z.string(),
+        originalDate: z.string().nullable().openapi({ description: 'Data original de pendências atrasadas (trazidas para hoje)' }),
+        kind: z.enum(['INCOME', 'EXPENSE', 'TRANSFER_IN', 'CARD_STATEMENT']),
+        description: z.string(),
+        amount: cents.openapi({ description: 'Com sinal: positivo entra, negativo sai' }),
+        accountName: z.string(),
+        transactionId: uuid.nullable(),
+        statement: z.object({ accountId: uuid, month: z.string() }).nullable(),
+      }),
+    ),
+  }),
+);
+
+path('get', '/forecast', {
+  tags: ['Previsão'],
+  summary: 'Previsão de saldo',
+  description:
+    'Projeta dia a dia o saldo das contas líquidas (todas exceto cartões) a partir de hoje: receitas e despesas pendentes ' +
+    '(atrasadas até 90 dias entram hoje), parcelas e repetições já lançadas e faturas de cartão no vencimento. ' +
+    'Transferências entre contas líquidas não alteram o total; pagamentos de fatura agendados são representados pela própria fatura. ' +
+    'No modo `average`, soma a média diária de receitas e despesas avulsas (sem série) efetivadas nos últimos 90 dias.',
+  query: forecastQuery,
+  responses: { 200: json(Forecast, 'Previsão'), 422: errors[422] },
+});
+
 /* ------------------------------------------------------------------ */
 
 let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
@@ -1041,6 +1092,7 @@ export function getOpenApiDocument() {
       { name: 'Perfil' },
       { name: 'Dashboard' },
       { name: 'Relatórios' },
+      { name: 'Previsão' },
       { name: 'Contas' },
       { name: 'Faturas de cartão' },
       { name: 'Categorias' },

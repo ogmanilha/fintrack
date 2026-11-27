@@ -232,3 +232,36 @@ export interface CompareReport {
   changes: { income: number | null; expense: number | null; balance: number | null }
   categories: (ReportCategoryBase & { a: number; b: number; diff: number; change: number | null })[]
 }
+
+export type ForecastMode = 'scheduled' | 'average'
+
+export interface ForecastEvent {
+  date: string
+  originalDate: string | null
+  kind: 'INCOME' | 'EXPENSE' | 'TRANSFER_IN' | 'CARD_STATEMENT'
+  description: string
+  amount: number
+  accountName: string
+  transactionId: string | null
+  statement: { accountId: string; month: string } | null
+}
+
+export interface Forecast {
+  from: string
+  to: string
+  days: number
+  mode: ForecastMode
+  startingBalance: number
+  accounts: { id: string; name: string; color: string; balance: number }[]
+  averages: { dailyIncome: number; dailyExpense: number; windowDays: number } | null
+  summary: {
+    endBalance: number
+    totalIn: number
+    totalOut: number
+    lowest: { date: string; balance: number }
+    firstNegative: { date: string; balance: number } | null
+    overdueCount: number
+  }
+  daily: { date: string; balance: number; inflow: number; outflow: number }[]
+  events: ForecastEvent[]
+}

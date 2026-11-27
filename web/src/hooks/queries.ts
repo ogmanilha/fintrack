@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, getErrorMessage } from '@/lib/api'
-import type { Account, AnnualReport, Budget, CardInfo, CompareReport, StatementDetail, StatementSummary, Category, CategoryRule, CategoryType, Dashboard, Goal, NotificationList, Paginated, RuleMatchType, Transaction, User } from '@/lib/types'
+import type { Account, AnnualReport, Forecast, ForecastMode, Budget, CardInfo, CompareReport, StatementDetail, StatementSummary, Category, CategoryRule, CategoryType, Dashboard, Goal, NotificationList, Paginated, RuleMatchType, Transaction, User } from '@/lib/types'
 
 /** Mutação padrão: invalida as chaves afetadas e exibe toast de sucesso/erro. */
 function useApiMutation<TVars, TData = unknown>(
@@ -22,7 +22,7 @@ function useApiMutation<TVars, TData = unknown>(
 }
 
 // Tudo que altera lançamentos afeta saldos, dashboard e orçamentos
-const FINANCIAL = [['transactions'], ['accounts'], ['dashboard'], ['budgets'], ['categories'], ['notifications'], ['reports'], ['statements']]
+const FINANCIAL = [['transactions'], ['accounts'], ['dashboard'], ['budgets'], ['categories'], ['notifications'], ['reports'], ['statements'], ['forecast']]
 
 /* ---------- Dashboard ---------- */
 export const useDashboard = (month: string) =>
@@ -380,3 +380,11 @@ export const usePayStatement = () =>
       api.post(`/accounts/${accountId}/statements/${month}/pay`, data).then((r) => r.data),
     { invalidate: [['statements'], ...FINANCIAL], success: 'Pagamento da fatura registrado' },
   )
+
+/* ---------- Previsão ---------- */
+export const useForecast = (days: number, mode: ForecastMode) =>
+  useQuery({
+    queryKey: ['forecast', days, mode],
+    queryFn: () => api.get<Forecast>('/forecast', { params: { days, mode } }).then((r) => r.data),
+    placeholderData: keepPreviousData,
+  })

@@ -5,7 +5,9 @@ import {
 } from 'recharts'
 import { AlertCircle, ArrowDownRight, ArrowUpRight, CalendarClock, Clock, Plus, Scale, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
 import { useAuth } from '@/contexts/AuthContext'
-import { useDashboard, useNotifications } from '@/hooks/queries'
+import { useDashboard, useForecast, useNotifications } from '@/hooks/queries'
+import { ForecastChart } from '@/components/ForecastChart'
+import { formatDate } from '@/lib/format'
 import { currentMonth, formatMoney, monthLabel, percentChange } from '@/lib/format'
 import { cn } from '@/lib/cn'
 import type { Transaction } from '@/lib/types'
@@ -106,6 +108,47 @@ function BillsAlert() {
         Ver contas
       </Link>
     </div>
+  )
+}
+
+/** Resumo da previsão de 30 dias (só o que já está agendado). */
+function ForecastWidget() {
+  const { data } = useForecast(30, 'scheduled')
+  if (!data) return <Skeleton className="h-40" />
+  const negative = data.summary.firstNegative
+  const ddmm = (d: string) => formatDate(d, { day: '2-digit', month: '2-digit' })
+  return (
+    <section className="card grid min-w-0 gap-4 p-5 md:grid-cols-3" data-testid="forecast-widget">
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-semibold">Previsão · 30 dias</h2>
+          <Link to="/forecast" className="text-sm font-medium text-brand-600 hover:underline md:hidden">
+            Ver previsão
+          </Link>
+        </div>
+        <div className="flex items-baseline gap-2 text-sm">
+          <Money cents={data.startingBalance} className="text-slate-500" />
+          <span className="text-slate-400">→</span>
+          <Money cents={data.summary.endBalance} className={cn('text-xl font-bold', data.summary.endBalance < 0 && 'text-rose-600')} />
+        </div>
+        {negative ? (
+          <p className="flex items-center gap-1.5 text-sm font-medium text-rose-600">
+            <AlertCircle className="h-4 w-4" /> Fica negativo em {ddmm(negative.date)}
+          </p>
+        ) : (
+          <p className="text-sm text-slate-500">
+            Menor saldo: <Money cents={data.summary.lowest.balance} className="font-medium text-slate-900 dark:text-slate-100" /> em{' '}
+            {ddmm(data.summary.lowest.date)}
+          </p>
+        )}
+        <Link to="/forecast" className="hidden text-sm font-medium text-brand-600 hover:underline md:inline">
+          Ver previsão completa
+        </Link>
+      </div>
+      <div className="h-28 md:col-span-2">
+        <ForecastChart daily={data.daily} compact id="dash-fc" />
+      </div>
+    </section>
   )
 }
 
@@ -354,6 +397,8 @@ export default function DashboardPage() {
               )}
             </Section>
           </div>
+
+          <ForecastWidget />
 
           <Section title="Contas">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

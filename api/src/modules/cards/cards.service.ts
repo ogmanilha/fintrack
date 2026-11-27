@@ -196,3 +196,25 @@ export async function payableStatements(userId: string, now = new Date()) {
   }
   return result;
 }
+
+/**
+ * Faturas com valor a pagar que vencem até `untilDay` (inclui a aberta e futuras com parcelas
+ * já lançadas, e vencidas recentes) — usadas na previsão de saldo.
+ */
+export async function statementsDueUntil(userId: string, untilDay: string, now = new Date()) {
+  const today = todayIn(env.APP_TIMEZONE, now);
+  const cards = (await prisma.account.findMany({ where: { userId, type: 'CREDIT_CARD', archived: false } })).filter(isConfiguredCard);
+  const result: { card: CardAccount; statement: ReturnType<typeof summaryOf> }[] = [];
+  for (const card of cards) {
+    const months: string[] = [];
+    for (let m = shiftMonth(statementForPurchase(today, card), -3); months.length < 24; m = shiftMonth(m, 1)) {
+      if (statementDates(m, card).dueDate > untilDay) break;
+      months.push(m);
+    }
+    if (!months.length) continue;
+    for (const s of await computeStatements(card, months, today)) {
+      if (s.remaining > 0) result.push({ card, statement: summaryOf(s) });
+    }
+  }
+  return result;
+}

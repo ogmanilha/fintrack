@@ -15,6 +15,7 @@ import { notificationRoutes } from './modules/notifications/notifications.routes
 import { categorizationRoutes, ruleRoutes } from './modules/categorization/rules.routes.js';
 import { reportRoutes } from './modules/reports/reports.routes.js';
 import { pushRoutes } from './modules/push/push.routes.js';
+import { forecastRoutes } from './modules/forecast/forecast.routes.js';
 
 export const routes = Router();
 
@@ -51,3 +52,4 @@ routes.use('/category-rules', ruleRoutes);
 routes.use('/categorization', categorizationRoutes);
 routes.use('/reports', reportRoutes);
 routes.use('/push', pushRoutes);
+routes.use('/forecast', forecastRoutes);
