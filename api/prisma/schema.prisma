@@ -110,6 +110,8 @@ model Transaction {
   categoryId           String?
   /// Agrupa lançamentos criados juntos como parcelas/recorrência.
   seriesId             String?
+  /// Identificador de origem em importações (FITID do OFX ou hash da linha do CSV); evita duplicar ao reimportar.
+  externalId           String?
   installment          Int?
   installments         Int?
   createdAt            DateTime        @default(now())
@@ -124,6 +126,7 @@ model Transaction {
   @@index([accountId])
   @@index([categoryId])
   @@index([seriesId])
+  @@unique([accountId, externalId])
 }
 
 model Budget {

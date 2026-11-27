@@ -1,9 +1,10 @@
-import { expect, loginAsDemo, test } from './fixtures';
+import path from 'node:path';
+import { expect, loginAsDemo, registerUser, test } from './fixtures';
 
 test.describe('Mobile @mobile', () => {
   test('layout sem rolagem horizontal em todas as páginas', async ({ page }) => {
     await loginAsDemo(page);
-    for (const path of ['/', '/transactions', '/accounts', '/categories', '/budgets', '/goals', '/profile']) {
+    for (const path of ['/', '/transactions', '/accounts', '/categories', '/budgets', '/goals', '/import', '/profile']) {
       await page.goto(path);
       await page.waitForLoadState('networkidle');
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -22,4 +23,17 @@ test.describe('Mobile @mobile', () => {
     await expect(page.locator('table')).toBeHidden();
     await expect(page.locator('ul.md\\:hidden li').first()).toBeVisible();
   });
+});
+
+test('importa extrato pelo celular @mobile', async ({ page }) => {
+  await registerUser(page);
+  await page.goto('/import');
+  await page
+    .getByLabel('Arquivo do extrato')
+    .setInputFiles(path.resolve(__dirname, '../../api/tests/fixtures/banco-sgml.ofx'));
+  const cards = page.getByTestId('import-row-mobile');
+  await expect(cards).toHaveCount(3);
+  await expect(cards.first().getByRole('combobox')).toBeVisible();
+  await page.getByRole('button', { name: 'Importar 3 lançamento(s)' }).click();
+  await expect(page.getByRole('heading', { name: '3 lançamento(s) importado(s)' })).toBeVisible();
 });

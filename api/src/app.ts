@@ -14,7 +14,10 @@ export function createApp() {
   app.set('trust proxy', 1);
   app.use(helmet());
   app.use(cors({ origin: env.CORS_ORIGIN.split(','), credentials: true }));
-  app.use(express.json({ limit: '100kb' }));
+  // Importação de extratos recebe o arquivo como texto: limite maior só nessas rotas
+  const smallJson = express.json({ limit: '100kb' });
+  const largeJson = express.json({ limit: '3mb' });
+  app.use((req, res, next) => (req.path.startsWith('/api/imports') ? largeJson : smallJson)(req, res, next));
   app.use(cookieParser());
   if (env.NODE_ENV !== 'test') app.use(morgan(env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 

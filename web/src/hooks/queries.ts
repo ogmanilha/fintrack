@@ -211,3 +211,56 @@ export const useChangePassword = () =>
     (data: { currentPassword: string; newPassword: string }) => api.post('/auth/password', data),
     { invalidate: [], success: 'Senha alterada. Outras sessões foram encerradas.' },
   )
+
+/* ---------- Importação ---------- */
+export interface ImportPreviewRow {
+  line: number
+  date: string
+  description: string
+  amount: number
+  type: 'INCOME' | 'EXPENSE'
+  categoryId: string | null
+  externalId: string
+  status: 'new' | 'duplicate' | 'imported'
+}
+
+export interface ImportPreview {
+  format: 'CSV' | 'OFX'
+  filename: string | null
+  account: { id: string; name: string }
+  columns: Record<string, string> | null
+  warnings: string[]
+  summary: { total: number; new: number; duplicate: number; imported: number; income: number; expense: number }
+  rows: ImportPreviewRow[]
+}
+
+export interface ColumnMapping {
+  date: number
+  description: number
+  amount: number
+}
+
+export interface ImportPreviewInput {
+  accountId: string
+  filename: string
+  content: string
+  invertSigns: boolean
+  mapping?: ColumnMapping
+}
+
+/** Sem toast automático: a página trata o erro de colunas não reconhecidas pedindo o mapeamento. */
+export const useImportPreview = () =>
+  useMutation({
+    mutationFn: (data: ImportPreviewInput) => api.post<ImportPreview>('/imports/preview', data).then((r) => r.data),
+  })
+
+export const useImportCommit = () =>
+  useApiMutation(
+    (data: { accountId: string; rows: Omit<ImportPreviewRow, 'line' | 'status'>[] }) =>
+      api.post<{ imported: number; skipped: number }>('/imports/commit', data).then((r) => r.data),
+    {
+      invalidate: FINANCIAL,
+      success: (d) =>
+        `${d.imported} lançamento(s) importado(s)` + (d.skipped ? ` · ${d.skipped} já existiam e foram ignorados` : ''),
+    },
+  )

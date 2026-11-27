@@ -33,6 +33,7 @@ import {
 } from '../modules/budgets/budgets.schemas.js';
 import { contributeSchema, createGoalSchema, updateGoalSchema } from '../modules/goals/goals.schemas.js';
 import { monthQuery } from '../modules/dashboard/dashboard.routes.js';
+import { commitImportSchema, previewImportSchema } from '../modules/imports/imports.schemas.js';
 
 const registry = new OpenAPIRegistry();
 
@@ -586,6 +587,86 @@ path('get', '/dashboard/expenses-by-category', {
   responses: { 200: json(z.array(CategoryExpense), 'Despesas agrupadas'), 422: errors[422] },
 });
 
+// Importação
+const ImportPreview = registry.register(
+  'ImportPreview',
+  z.object({
+    format: z.enum(['CSV', 'OFX']),
+    filename: z.string().nullable(),
+    account: z.object({ id: uuid, name: z.string() }),
+    columns: z
+      .record(z.string())
+      .nullable()
+      .openapi({ description: 'Colunas detectadas no CSV (chave → cabeçalho)', example: { date: 'Data', description: 'Descrição', amount: 'Valor' } }),
+    warnings: z.array(z.string()).openapi({ example: ['1 linha(s) de saldo ignorada(s).'] }),
+    summary: z.object({
+      total: z.number().int(),
+      new: z.number().int(),
+      duplicate: z.number().int(),
+      imported: z.number().int(),
+      income: cents,
+      expense: cents,
+    }),
+    rows: z.array(
+      z.object({
+        line: z.number().int().openapi({ description: 'Linha no arquivo' }),
+        date: z.string().openapi({ example: '2026-11-06' }),
+        description: z.string().openapi({ example: 'IFOOD *RESTAURANTE' }),
+        amount: cents,
+        type: z.enum(['INCOME', 'EXPENSE']),
+        categoryId: uuid.nullable().openapi({ description: 'Categoria sugerida' }),
+        externalId: z.string().openapi({ example: 'ofx:20261102001' }),
+        status: z.enum(['new', 'duplicate', 'imported']).openapi({
+          description: '`imported`: já importado antes (mesmo ID de origem). `duplicate`: há um lançamento manual com mesma data, tipo e valor.',
+        }),
+      }),
+    ),
+  }),
+);
+
+const CSV_EXAMPLE = 'Data,Valor,Descrição\n05/11/2026,8500.00,Salário ACME\n06/11/2026,-45.90,IFOOD *RESTAURANTE\n10/11/2026,-1200.00,ALUGUEL NOVEMBRO';
+
+path('post', '/imports/preview', {
+  tags: ['Importação'],
+  summary: 'Pré-visualizar extrato (CSV ou OFX)',
+  description:
+    'Lê o arquivo (enviado como texto) **sem gravar nada** e devolve os lançamentos com categoria sugerida e situação de duplicidade.\n\n' +
+    '- **OFX** 1.x (SGML) e 2.x (XML), conta corrente e cartão.\n' +
+    '- **CSV**: separador, linha de cabeçalho e colunas detectados automaticamente (data, descrição, valor **ou** débito/crédito, categoria). ' +
+    'Datas DD/MM/AAAA, AAAA-MM-DD etc.; valores "1.234,56", "1,234.56", "(12,30)", "12,30 D".\n' +
+    '- Linhas de saldo e transferências do CSV do FinTrack são ignoradas.\n\n' +
+    'Se as colunas não forem reconhecidas, responde 422 `CSV_COLUMNS_NOT_FOUND` com os cabeçalhos em `details.headers`; reenvie com `mapping`.\n\n' +
+    'Limite: 2 MB e 2000 lançamentos.',
+  body: previewImportSchema,
+  example: { accountId: '<id de GET /accounts>', filename: 'extrato.csv', content: CSV_EXAMPLE, invertSigns: false },
+  responses: {
+    200: json(ImportPreview, 'Prévia da importação'),
+    404: errors[404],
+    413: err('Arquivo muito grande', 'PAYLOAD_TOO_LARGE', 'Arquivo ou requisição muito grande'),
+    422: err('Arquivo inválido ou colunas não reconhecidas', 'CSV_COLUMNS_NOT_FOUND', 'Não identificamos as colunas de data, descrição e valor. Indique-as manualmente.'),
+  },
+});
+
+path('post', '/imports/commit', {
+  tags: ['Importação'],
+  summary: 'Confirmar importação',
+  description:
+    'Grava os lançamentos escolhidos (normalmente as linhas da prévia, possivelmente editadas) como efetivados. ' +
+    'Linhas cujo `externalId` já existe na conta são ignoradas e contadas em `skipped`.',
+  body: commitImportSchema,
+  example: {
+    accountId: '<id de GET /accounts>',
+    rows: [
+      { date: '2026-11-06', description: 'IFOOD *RESTAURANTE', amount: 4590, type: 'EXPENSE', categoryId: '<id de categoria de despesa>', externalId: 'csv:exemplo-1' },
+    ],
+  },
+  responses: {
+    201: json(z.object({ imported: z.number().int(), skipped: z.number().int() }), 'Resultado', { imported: 1, skipped: 0 }),
+    404: errors[404],
+    422: errors[422],
+  },
+});
+
 /* ------------------------------------------------------------------ */
 
 let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
@@ -611,6 +692,7 @@ export function getOpenApiDocument() {
       { name: 'Contas' },
       { name: 'Categorias' },
       { name: 'Lançamentos' },
+      { name: 'Importação' },
       { name: 'Orçamentos' },
       { name: 'Metas' },
       { name: 'Sistema' },

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import {
-  ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Circle, Download, Pencil, Plus, Receipt, Search, Trash2, X,
+  ArrowDown, ArrowUp, CheckCircle2, ChevronLeft, ChevronRight, Circle, Download, Pencil, Plus, Receipt, Search, Trash2, Upload, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -111,6 +111,11 @@ export default function TransactionsPage() {
         description="Receitas, despesas e transferências."
         actions={
           <>
+            <Link to="/import">
+              <Button variant="secondary">
+                <Upload className="h-4 w-4" /> Importar
+              </Button>
+            </Link>
             <Button variant="secondary" onClick={exportCsv} loading={exporting}>
               <Download className="h-4 w-4" /> Exportar CSV
             </Button>

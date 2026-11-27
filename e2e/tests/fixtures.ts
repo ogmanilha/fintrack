@@ -85,7 +85,8 @@ export function previousMonth() {
 }
 
 /** Valores formatados em pt-BR usam espaço não separável após "R$". */
-export const money = (text: string) => new RegExp(text.replace('R$ ', 'R\\$\\s').replace(/\./g, '\\.'));
+export const money = (text: string) =>
+  new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('R\\$ ', 'R\\$\\s'));
 
 export async function loginAsDemo(page: Page) {
   await page.goto('/login');
