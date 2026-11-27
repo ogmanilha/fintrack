@@ -20,6 +20,7 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 | **Relatórios** | **Anual:** receitas, despesas, saldo e taxa de poupança comparados ao ano anterior, gráfico mês a mês, melhor/pior mês, maior categoria, maiores gastos e **mapa de calor categoria × mês** com média mensal e variação — exportável em CSV. **Comparar períodos:** mês × mês ou ano × ano, por categoria, ordenado pela maior diferença. |
 | **Regras de categorização** | “Descrição contém / começa com / é igual a … → categoria”, com **simulação ao vivo** de quantos lançamentos correspondem e opção de recategorizar os existentes. Aplicadas na importação e sugeridas no formulário de lançamento (prioridade: regra → histórico → palavra-chave). Criação direto da prévia da importação, já aplicando às linhas parecidas. |
 | **Contas** | Corrente, poupança, cartão, dinheiro, investimento. Saldo calculado a partir do saldo inicial + lançamentos efetivados. Arquivamento. |
+| **Faturas de cartão** | Dia de **fechamento**, **vencimento** e **limite** por cartão. Faturas calculadas por ciclo (compras após o fechamento vão para a próxima; parcelas caem nas faturas seguintes; estornos abatem), com status **aberta / fechada / paga / vencida**, limite usado e disponível, **pagamento total ou parcial** e alerta de fatura a vencer no sino. |
 | **Categorias** | Receita/despesa com cor e ícone. 13 categorias padrão criadas no cadastro. |
 | **Orçamentos** | Limite mensal por categoria de despesa, com gasto, restante e percentual. Copiar orçamentos do mês anterior. |
 | **Metas** | Valor alvo, prazo, aportes e resgates, progresso e quanto guardar por mês para cumprir o prazo. |
@@ -70,6 +71,7 @@ fintrack/
 │   │   │   ├── budgets/
 │   │   │   ├── goals/
 │   │   │   ├── dashboard/
+│   │   │   ├── cards/           #   faturas de cartão (ciclo em lib/statements.ts)
 │   │   │   ├── categorization/  #   regras + sugestão de categoria (compartilhada)
 │   │   │   ├── reports/         #   relatório anual e comparação de períodos
 │   │   │   ├── imports/         #   parsers.ts → CSV/OFX (funções puras)
@@ -99,6 +101,7 @@ fintrack/
 - **Refresh token opaco**, armazenado como HMAC-SHA256 no banco; rotação a cada uso e revogação em cascata ao detectar reuso.
 - **Erros padronizados**: `{ "error": { "code", "message", "details?" } }` com 401/404/409/422 adequados.
 - **Proteção contra CSV injection** na exportação.
+- **Faturas calculadas, não armazenadas** — derivadas das compras e pagamentos pelo ciclo do cartão (funções puras em `lib/statements.ts`, testadas na virada de mês e de ano); editar uma compra antiga já reflete na fatura certa.
 - **Importação idempotente** — cada linha importada guarda um `externalId` (FITID do OFX ou hash da linha do CSV) com restrição única por conta; reenviar o mesmo extrato não duplica nada, mesmo em requisições concorrentes.
 - **Notificações derivadas, não duplicadas** — são recalculadas a partir das despesas pendentes (a cada consulta e por um job de hora em hora) com chave única por lançamento e vencimento; o texto ("vence amanhã") é calculado na leitura, então nunca fica desatualizado. "Hoje" segue o fuso `APP_TIMEZONE`.
 - **Prévia sem efeitos colaterais** — o arquivo é lido e analisado sem gravar; só o que o usuário confirma é salvo.
@@ -208,6 +211,9 @@ Base: `/api` · Autenticação: `Authorization: Bearer <accessToken>` · Valores
 | `POST` | `/transactions` | Criar (opcional `recurrence: { mode: "REPEAT"\|"INSTALLMENTS", count }`) |
 | `GET` `PATCH` | `/transactions/:id` | Detalhe / editar |
 | `DELETE` | `/transactions/:id?scope=single\|series` | Excluir um ou a série inteira |
+| `GET` | `/accounts/{id}/statements` | Faturas do cartão (anteriores, aberta e futuras) |
+| `GET` | `/accounts/{id}/statements/{month}` | Detalhe da fatura com compras e pagamentos |
+| `POST` | `/accounts/{id}/statements/{month}/pay` | Pagar fatura (total ou parcial) |
 | `GET` `POST` | `/budgets` | Listar do mês (`?month=`) / criar ou atualizar (upsert) |
 | `POST` | `/budgets/copy` | Copiar `{ from, to }` |
 | `PATCH` `DELETE` | `/budgets/:id` | Editar / remover |
@@ -247,6 +253,7 @@ curl -X POST http://localhost:3333/api/transactions \
 - **Lançamentos:** criação pelo dashboard, validação, parcelamento com exclusão da série, filtros e busca refletidos na URL, edição, alternância de situação, ordenação e download do CSV
 - **Contas e categorias:** saldos após transferência, transferência para a própria conta bloqueada, arquivamento, exclusão e categoria nova usada num lançamento
 - **Orçamentos e metas:** percentual gasto, alerta de limite estourado, cópia do mês anterior, aportes, resgate inválido e meta concluída
+- **Faturas:** configuração do cartão no formulário, fatura fechada com pagamento total e parcial, saldo da conta pagadora, cartão sem ciclo e atalho "Pagar fatura" pelo sino
 - **Relatórios:** indicadores e variação vs. ano anterior, destaques, tabela categoria × mês, alternância receitas/despesas, exportação CSV, estado vazio e comparação de anos e meses
 - **Regras:** criação com simulação, recategorização dos existentes, aplicar depois, editar e excluir; sugestão no formulário sem sobrescrever a escolha do usuário; regra criada pela prévia da importação
 - **Importação:** OFX com revisão (editar descrição, trocar categoria, desmarcar) e reenvio sem duplicar; CSV com mapeamento manual de colunas; fatura de cartão com inversão de sinais; arquivo em windows-1252; avisos de linhas ignoradas

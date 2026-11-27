@@ -9,11 +9,27 @@ export function dueLabel(daysUntilDue: number) {
   return `Vence em ${daysUntilDue} dias`
 }
 
+/** Título curto do alerta: descrição da conta ou "Fatura <cartão> (<mês>)". */
+export function notificationTitle(n: AppNotification) {
+  if (n.statement) return `Fatura ${n.statement.accountName} · ${n.statement.label}`
+  const t = n.transaction!
+  const installment = t.installments && !t.description.includes(`(${t.installment}/`) ? ` (${t.installment}/${t.installments})` : ''
+  return t.description + installment
+}
+
+export const notificationAccount = (n: AppNotification) => n.statement?.accountName ?? n.transaction?.account.name ?? ''
+
+/** Para onde levar o usuário ao abrir o alerta. */
+export function notificationLink(n: AppNotification, pay = false) {
+  if (n.statement) return `/accounts/${n.statement.accountId}/faturas?mes=${n.statement.month}${pay ? '&pagar=1' : ''}`
+  return `/transactions?month=${n.dueDate.slice(0, 7)}&search=${encodeURIComponent(n.transaction!.description)}`
+}
+
 export function notificationText(n: AppNotification) {
-  const t = n.transaction
-  const installment = t.installments ? ` (${t.installment}/${t.installments})` : ''
-  const description = t.description.includes(`(${t.installment}/`) ? t.description : t.description + installment
-  return { title: `${description} — ${dueLabel(n.daysUntilDue).toLowerCase()}`, body: `${formatMoney(t.amount)} · ${t.account.name}` }
+  return {
+    title: `${notificationTitle(n)} — ${dueLabel(n.daysUntilDue).toLowerCase()}`,
+    body: `${formatMoney(n.amount)} · ${notificationAccount(n)}`,
+  }
 }
 
 /* Notificações do navegador (só enquanto o app está aberto; preferência por dispositivo) */

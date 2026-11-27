@@ -84,12 +84,19 @@ model Account {
   initialBalance Int         @default(0)
   color          String      @default("#6366f1")
   archived       Boolean     @default(false)
+  /// Cartão de crédito: dia do fechamento da fatura (1–28)
+  closingDay     Int?
+  /// Cartão de crédito: dia do vencimento da fatura (1–28)
+  dueDay         Int?
+  /// Cartão de crédito: limite em centavos
+  creditLimit    Int?
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
-  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transactions      Transaction[] @relation("AccountTransactions")
-  incomingTransfers Transaction[] @relation("TransferDestination")
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions      Transaction[]  @relation("AccountTransactions")
+  incomingTransfers Transaction[]  @relation("TransferDestination")
+  notifications     Notification[]
 
   @@unique([userId, name])
   @@index([userId])
@@ -183,23 +190,29 @@ model Goal {
 
 /// Alertas gerados a partir das despesas pendentes. O texto ("vence amanhã") é calculado na leitura.
 model Notification {
-  id            String           @id @default(uuid())
-  userId        String
-  type          NotificationType
-  transactionId String
+  id             String           @id @default(uuid())
+  userId         String
+  type           NotificationType
+  /// Conta pendente (despesa) — nulo quando o alerta é de fatura de cartão
+  transactionId  String?
+  /// Fatura de cartão: cartão e mês de vencimento (YYYY-MM)
+  accountId      String?
+  statementMonth String?
   /// Data de vencimento no momento da geração; se o lançamento for reagendado, a notificação é substituída.
-  dueDate       DateTime
+  dueDate        DateTime
   /// Garante uma notificação por (tipo, lançamento, vencimento) mesmo com sincronizações concorrentes.
-  dedupeKey     String
-  readAt        DateTime?
-  createdAt     DateTime         @default(now())
+  dedupeKey      String
+  readAt         DateTime?
+  createdAt      DateTime         @default(now())
 
-  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  account     Account?     @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
   @@unique([userId, dedupeKey])
   @@index([userId, readAt])
   @@index([transactionId])
+  @@index([accountId])
 }
 
 /// Regra de categorização automática ("descrição contém UBER → Transporte").

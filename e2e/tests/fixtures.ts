@@ -28,7 +28,13 @@ export class Api {
 
   accounts = () => this.call<{ id: string; name: string }[]>('get', '/accounts');
   categories = () => this.call<{ id: string; name: string; type: string }[]>('get', '/categories');
-  createAccount = (data: { name: string; initialBalance?: number; type?: string }) =>
+  updateMe = (data: Record<string, unknown>) => this.call('patch', '/me', data);
+  statements = (accountId: string, query = '') =>
+    this.call<{ openMonth: string; statements: { month: string; status: string; closingDate: string; dueDate: string }[] }>(
+      'get',
+      `/accounts/${accountId}/statements${query}`,
+    );
+  createAccount = (data: { name: string; initialBalance?: number; type?: string; closingDay?: number; dueDay?: number; creditLimit?: number }) =>
     this.call<{ id: string }>('post', '/accounts', data);
   createTransaction = (data: Record<string, unknown>) => this.call<{ id: string }[]>('post', '/transactions', data);
   createRule = (data: { pattern: string; categoryId: string; matchType?: string }) =>
@@ -94,7 +100,7 @@ export function previousMonth() {
 
 /** Valores formatados em pt-BR usam espaço não separável após "R$". */
 export const money = (text: string) =>
-  new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace('R\\$ ', 'R\\$\\s'));
+  new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replaceAll('R\\$ ', 'R\\$\\s'));
 
 export async function loginAsDemo(page: Page) {
   await page.goto('/login');

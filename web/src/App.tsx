@@ -12,6 +12,7 @@ const AccountsPage = lazy(() => import('@/pages/AccountsPage'))
 const CategoriesPage = lazy(() => import('@/pages/CategoriesPage'))
 const BudgetsPage = lazy(() => import('@/pages/BudgetsPage'))
 const GoalsPage = lazy(() => import('@/pages/GoalsPage'))
+const CardStatementsPage = lazy(() => import('@/pages/CardStatementsPage'))
 const ReportsPage = lazy(() => import('@/pages/ReportsPage'))
 const ImportPage = lazy(() => import('@/pages/ImportPage'))
 const ProfilePage = lazy(() => import('@/pages/ProfilePage'))
@@ -50,6 +51,7 @@ const router = createBrowserRouter([
       { index: true, element: lazyPage(<DashboardPage />) },
       { path: 'transactions', element: lazyPage(<TransactionsPage />) },
       { path: 'accounts', element: lazyPage(<AccountsPage />) },
+      { path: 'accounts/:id/faturas', element: lazyPage(<CardStatementsPage />) },
       { path: 'categories', element: lazyPage(<CategoriesPage />) },
       { path: 'budgets', element: lazyPage(<BudgetsPage />) },
       { path: 'goals', element: lazyPage(<GoalsPage />) },

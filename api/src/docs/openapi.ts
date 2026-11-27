@@ -35,6 +35,7 @@ import { contributeSchema, createGoalSchema, updateGoalSchema } from '../modules
 import { monthQuery } from '../modules/dashboard/dashboard.routes.js';
 import { commitImportSchema, previewImportSchema } from '../modules/imports/imports.schemas.js';
 import { annualQuery, compareFields } from '../modules/reports/reports.schemas.js';
+import { listStatementsQuery, payStatementSchema, statementParams } from '../modules/cards/cards.schemas.js';
 import { createRuleSchema, matchTypes, ruleInputSchema, suggestQuery, updateRuleSchema } from '../modules/categorization/rules.schemas.js';
 
 const registry = new OpenAPIRegistry();
@@ -93,6 +94,24 @@ const AuthResponse = registry.register(
   z.object({ user: User, accessToken: z.string().openapi({ example: 'eyJhbGciOiJIUzI1NiIs...' }) }),
 );
 
+const statementStatusEnum = z.enum(['OPEN', 'CLOSED', 'PAID', 'OVERDUE']).openapi({
+  description: '`OPEN` aberta (ainda recebe compras) · `CLOSED` fechada a pagar · `PAID` paga · `OVERDUE` vencida',
+});
+const StatementSummary = registry.register(
+  'StatementSummary',
+  z.object({
+    month: z.string().openapi({ description: 'Mês de vencimento (YYYY-MM)', example: '2026-12' }),
+    periodStart: z.string().openapi({ example: '2026-11-21' }),
+    closingDate: z.string().openapi({ example: '2026-12-20' }),
+    dueDate: z.string().openapi({ example: '2026-12-27' }),
+    paymentWindowEnd: z.string().openapi({ description: 'Pagamentos até esta data (o próximo fechamento) quitam esta fatura' }),
+    total: cents.openapi({ description: 'Compras − estornos do período' }),
+    paid: cents,
+    remaining: cents,
+    status: statementStatusEnum,
+  }),
+);
+
 const Account = registry.register(
   'Account',
   z.object({
@@ -104,6 +123,21 @@ const Account = registry.register(
     balance: cents.openapi({ description: 'Saldo atual calculado (inicial + lançamentos efetivados)' }),
     color: z.string().openapi({ example: '#6366f1' }),
     archived: z.boolean(),
+    closingDay: z.number().int().nullable().openapi({ description: 'Cartão: dia do fechamento (1–28)', example: 20 }),
+    dueDay: z.number().int().nullable().openapi({ description: 'Cartão: dia do vencimento (1–28)', example: 27 }),
+    creditLimit: cents.nullable().openapi({ description: 'Cartão: limite' }),
+    card: z
+      .object({
+        closingDay: z.number().int(),
+        dueDay: z.number().int(),
+        creditLimit: cents.nullable(),
+        used: cents.openapi({ description: 'Limite usado (inclui parcelas futuras já lançadas)' }),
+        available: cents.nullable(),
+        openStatement: StatementSummary,
+        dueStatement: StatementSummary.nullable().openapi({ description: 'Última fatura fechada, se ainda houver valor a pagar' }),
+      })
+      .nullable()
+      .openapi({ description: 'Presente em cartões com fechamento e vencimento configurados' }),
     createdAt: dateTime,
     updatedAt: dateTime,
   }),
@@ -385,8 +419,8 @@ path('post', '/accounts', {
   tags: ['Contas'],
   summary: 'Criar conta',
   body: createAccountSchema,
-  example: { name: 'Nubank', type: 'CHECKING', initialBalance: 150000, color: '#8b5cf6' },
-  responses: { 201: json(Account.omit({ balance: true }), 'Conta criada'), 409: err('Nome já usado', 'CONFLICT', 'Registro já existe'), 422: errors[422] },
+  example: { name: 'Nubank', type: 'CREDIT_CARD', initialBalance: 0, color: '#8b5cf6', closingDay: 20, dueDay: 27, creditLimit: 800000 },
+  responses: { 201: json(Account.omit({ balance: true, card: true }), 'Conta criada'), 409: err('Nome já usado', 'CONFLICT', 'Registro já existe'), 422: errors[422] },
 });
 path('get', '/accounts/{id}', {
   tags: ['Contas'],
@@ -400,7 +434,7 @@ path('patch', '/accounts/{id}', {
   params: idParam,
   body: updateAccountSchema,
   example: { name: 'Nubank PJ', archived: false },
-  responses: { 200: json(Account.omit({ balance: true }), 'Conta atualizada'), 404: errors[404], 422: errors[422] },
+  responses: { 200: json(Account.omit({ balance: true, card: true }), 'Conta atualizada'), 404: errors[404], 422: errors[422] },
 });
 path('delete', '/accounts/{id}', {
   tags: ['Contas'],
@@ -688,7 +722,12 @@ const NotificationList = registry.register(
       z.object({
         id: uuid,
         type: z.enum(['BILL_DUE_SOON', 'BILL_OVERDUE']),
-        transactionId: uuid,
+        kind: z.enum(['TRANSACTION', 'CARD_STATEMENT']).openapi({ description: 'Conta pendente ou fatura de cartão' }),
+        transactionId: uuid.nullable(),
+        amount: cents.openapi({ description: 'Valor da conta ou restante da fatura' }),
+        statement: z
+          .object({ accountId: uuid, accountName: z.string(), accountColor: z.string(), month: z.string(), label: z.string(), amount: cents })
+          .nullable(),
         dueDate: z.string().openapi({ example: '2026-11-30' }),
         daysUntilDue: z.number().int().openapi({ description: 'Negativo = vencida há N dias; 0 = vence hoje', example: 3 }),
         read: z.boolean(),
@@ -703,7 +742,7 @@ const NotificationList = registry.register(
           installments: z.number().int().nullable(),
           account: ref,
           category: ref.extend({ icon: z.string() }).nullable(),
-        }),
+        }).nullable(),
       }),
     ),
   }),
@@ -879,6 +918,61 @@ path('get', '/reports/compare', {
   responses: { 200: json(CompareReport, 'Comparação'), 422: errors[422] },
 });
 
+// Faturas de cartão
+const cardInfo = z.object({
+  id: uuid,
+  name: z.string(),
+  color: z.string(),
+  closingDay: z.number().int(),
+  dueDay: z.number().int(),
+  creditLimit: cents.nullable(),
+});
+const cardErrors = {
+  404: errors[404],
+  422: err('Conta não é cartão ou não está configurada', 'CARD_NOT_CONFIGURED', 'Configure os dias de fechamento e vencimento do cartão'),
+};
+path('get', '/accounts/{id}/statements', {
+  tags: ['Faturas de cartão'],
+  summary: 'Listar faturas do cartão',
+  description:
+    'Faturas identificadas pelo **mês de vencimento**. Compras entre o dia seguinte ao fechamento anterior e o fechamento entram na fatura; ' +
+    'estornos (receitas no cartão) abatem; transferências para o cartão feitas após o fechamento e até o próximo fechamento a quitam. ' +
+    'Parcelas futuras aparecem nas faturas seguintes. Ordem: mais recente primeiro.',
+  params: idParam,
+  query: listStatementsQuery,
+  responses: {
+    200: json(z.object({ card: cardInfo, openMonth: z.string(), statements: z.array(StatementSummary) }), 'Faturas'),
+    ...cardErrors,
+  },
+});
+path('get', '/accounts/{id}/statements/{month}', {
+  tags: ['Faturas de cartão'],
+  summary: 'Detalhar fatura',
+  params: statementParams,
+  responses: {
+    200: json(
+      StatementSummary.extend({ card: cardInfo, transactions: z.array(Transaction), payments: z.array(Transaction) }),
+      'Fatura com compras, estornos e pagamentos',
+    ),
+    ...cardErrors,
+  },
+});
+path('post', '/accounts/{id}/statements/{month}/pay', {
+  tags: ['Faturas de cartão'],
+  summary: 'Pagar fatura',
+  description:
+    'Cria a transferência da conta de origem para o cartão. Valor padrão: o restante da fatura; data padrão: hoje. ' +
+    'A data precisa estar depois do fechamento e até o próximo fechamento. Faturas abertas não podem ser pagas.',
+  params: statementParams,
+  body: payStatementSchema,
+  example: { fromAccountId: '<id da conta corrente>' },
+  responses: {
+    201: json(z.object({ transaction: Transaction, statement: StatementSummary }), 'Pagamento registrado'),
+    404: errors[404],
+    422: err('Fatura aberta, sem valor ou data fora da janela', 'STATEMENT_OPEN', 'A fatura ainda está aberta (fecha em 20/12/2026)'),
+  },
+});
+
 /* ------------------------------------------------------------------ */
 
 let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
@@ -903,6 +997,7 @@ export function getOpenApiDocument() {
       { name: 'Dashboard' },
       { name: 'Relatórios' },
       { name: 'Contas' },
+      { name: 'Faturas de cartão' },
       { name: 'Categorias' },
       { name: 'Lançamentos' },
       { name: 'Importação' },

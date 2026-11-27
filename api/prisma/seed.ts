@@ -5,6 +5,10 @@
 import { PrismaClient, type Prisma } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { DEFAULT_CATEGORIES } from '../src/modules/auth/default-data.js';
+import { addDaysToDay, todayIn } from '../src/lib/dates.js';
+import { statementDates, statementForPurchase } from '../src/lib/statements.js';
+
+const CARD_CYCLE = { closingDay: 20, dueDay: 27 };
 
 const prisma = new PrismaClient();
 const DEMO_EMAIL = 'demo@fintrack.dev';
@@ -32,7 +36,7 @@ async function main() {
   const [corrente, poupanca, cartao, carteira] = await Promise.all([
     prisma.account.create({ data: { userId: user.id, name: 'Banco Principal', type: 'CHECKING', initialBalance: 250000, color: '#6366f1' } }),
     prisma.account.create({ data: { userId: user.id, name: 'Poupança', type: 'SAVINGS', initialBalance: 1000000, color: '#10b981' } }),
-    prisma.account.create({ data: { userId: user.id, name: 'Cartão de Crédito', type: 'CREDIT_CARD', initialBalance: 0, color: '#f43f5e' } }),
+    prisma.account.create({ data: { userId: user.id, name: 'Cartão de Crédito', type: 'CREDIT_CARD', initialBalance: 0, color: '#f43f5e', creditLimit: 800000, ...CARD_CYCLE } }),
     prisma.account.create({ data: { userId: user.id, name: 'Carteira', type: 'CASH', initialBalance: 20000, color: '#f59e0b' } }),
   ]);
 
@@ -57,7 +61,6 @@ async function main() {
       { ...base, type: 'EXPENSE', description: 'Curso online', amount: 19700, date: day(m, 20), accountId: cartao.id, categoryId: cat('Educação'), paid: paidIf(20) },
       { ...base, type: 'TRANSFER', description: 'Reserva mensal', amount: 100000, date: day(m, 6), accountId: corrente.id, destinationAccountId: poupanca.id, paid: paidIf(6) },
       { ...base, type: 'TRANSFER', description: 'Saque', amount: 30000, date: day(m, 2), accountId: corrente.id, destinationAccountId: carteira.id, paid: paidIf(2) },
-      { ...base, type: 'TRANSFER', description: 'Pagamento da fatura', amount: between(80000, 120000), date: day(m, 25), accountId: corrente.id, destinationAccountId: cartao.id, paid: paidIf(25) },
     );
 
     if (rand() > 0.4) {
@@ -93,6 +96,30 @@ async function main() {
     { userId: user.id, type: 'EXPENSE', description: 'Seguro do carro', amount: 21490, date: fromToday(0), accountId: corrente.id, categoryId: cat('Outras despesas'), paid: false },
     { userId: user.id, type: 'EXPENSE', description: 'Conta de água', amount: 9870, date: fromToday(2), accountId: corrente.id, categoryId: cat('Moradia'), paid: false },
   );
+
+  // Faturas do cartão: cada fatura já vencida é quitada 2 dias antes do vencimento;
+  // a que vence a partir de hoje fica em aberto (a demo mostra o alerta de fatura)
+  const today = todayIn('America/Sao_Paulo');
+  const statementTotals = new Map<string, number>();
+  for (const r of rows) {
+    if (r.accountId !== cartao.id || r.type !== 'EXPENSE') continue;
+    const month = statementForPurchase((r.date as Date).toISOString().slice(0, 10), CARD_CYCLE);
+    statementTotals.set(month, (statementTotals.get(month) ?? 0) + r.amount);
+  }
+  for (const [month, total] of statementTotals) {
+    const { dueDate } = statementDates(month, CARD_CYCLE);
+    if (dueDate >= today) continue;
+    rows.push({
+      userId: user.id,
+      type: 'TRANSFER',
+      description: `Pagamento fatura ${month.slice(5, 7)}/${month.slice(0, 4)}`,
+      amount: total,
+      date: new Date(`${addDaysToDay(dueDate, -2)}T12:00:00.000Z`),
+      accountId: corrente.id,
+      destinationAccountId: cartao.id,
+      paid: true,
+    });
+  }
 
   await prisma.transaction.createMany({ data: rows });
 

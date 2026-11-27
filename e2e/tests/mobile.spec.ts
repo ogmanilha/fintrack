@@ -42,7 +42,7 @@ test('sino de notificações no cabeçalho do celular @mobile', async ({ page })
   await loginAsDemo(page);
   await page.getByRole('button', { name: /^Notificações/ }).click();
   const panel = page.getByRole('dialog', { name: 'Notificações' });
-  await expect(panel.getByTestId('notification-item')).toHaveCount(3);
+  await expect(panel.getByTestId('notification-item')).toHaveCount(4); // 3 contas + fatura do cartão
   const box = await panel.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);

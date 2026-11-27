@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, getErrorMessage } from '@/lib/api'
-import type { Account, AnnualReport, Budget, CompareReport, Category, CategoryRule, CategoryType, Dashboard, Goal, NotificationList, Paginated, RuleMatchType, Transaction, User } from '@/lib/types'
+import type { Account, AnnualReport, Budget, CardInfo, CompareReport, StatementDetail, StatementSummary, Category, CategoryRule, CategoryType, Dashboard, Goal, NotificationList, Paginated, RuleMatchType, Transaction, User } from '@/lib/types'
 
 /** Mutação padrão: invalida as chaves afetadas e exibe toast de sucesso/erro. */
 function useApiMutation<TVars, TData = unknown>(
@@ -22,7 +22,7 @@ function useApiMutation<TVars, TData = unknown>(
 }
 
 // Tudo que altera lançamentos afeta saldos, dashboard e orçamentos
-const FINANCIAL = [['transactions'], ['accounts'], ['dashboard'], ['budgets'], ['categories'], ['notifications'], ['reports']]
+const FINANCIAL = [['transactions'], ['accounts'], ['dashboard'], ['budgets'], ['categories'], ['notifications'], ['reports'], ['statements']]
 
 /* ---------- Dashboard ---------- */
 export const useDashboard = (month: string) =>
@@ -47,7 +47,7 @@ export const useAccounts = (includeArchived = false) =>
     queryFn: () => api.get<Account[]>('/accounts', { params: { includeArchived } }).then((r) => r.data),
   })
 
-export type AccountInput = Pick<Account, 'name' | 'type' | 'initialBalance' | 'color'>
+export type AccountInput = Pick<Account, 'name' | 'type' | 'initialBalance' | 'color' | 'closingDay' | 'dueDay' | 'creditLimit'>
 
 export const useSaveAccount = () =>
   useApiMutation(
@@ -352,3 +352,31 @@ export const useCompareReport = (a: string, b: string) =>
     queryFn: () => api.get<CompareReport>('/reports/compare', { params: { a, b } }).then((r) => r.data),
     placeholderData: keepPreviousData,
   })
+
+/* ---------- Faturas de cartão ---------- */
+export const useStatements = (accountId: string) =>
+  useQuery({
+    queryKey: ['statements', accountId],
+    queryFn: () =>
+      api
+        .get<{ card: CardInfo; openMonth: string; statements: StatementSummary[] }>(`/accounts/${accountId}/statements`, {
+          params: { past: 12, future: 3 },
+        })
+        .then((r) => r.data),
+    retry: false,
+  })
+
+export const useStatement = (accountId: string, month: string | null) =>
+  useQuery({
+    queryKey: ['statements', accountId, month],
+    queryFn: () => api.get<StatementDetail>(`/accounts/${accountId}/statements/${month}`).then((r) => r.data),
+    enabled: !!month,
+    placeholderData: keepPreviousData,
+  })
+
+export const usePayStatement = () =>
+  useApiMutation(
+    ({ accountId, month, ...data }: { accountId: string; month: string; fromAccountId: string; amount: number; date: string }) =>
+      api.post(`/accounts/${accountId}/statements/${month}/pay`, data).then((r) => r.data),
+    { invalidate: [['statements'], ...FINANCIAL], success: 'Pagamento da fatura registrado' },
+  )

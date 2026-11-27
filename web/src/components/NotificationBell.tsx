@@ -1,19 +1,19 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { AlertCircle, Bell, CheckCheck, Clock, Settings } from 'lucide-react'
+import { AlertCircle, Bell, CheckCheck, Clock, CreditCard, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useTogglePaid } from '@/hooks/queries'
 import { cn } from '@/lib/cn'
 import { formatMoney } from '@/lib/format'
-import { dueLabel } from '@/lib/notifications'
+import { dueLabel, notificationAccount, notificationLink, notificationTitle } from '@/lib/notifications'
 import type { AppNotification } from '@/lib/types'
 import { Button } from './ui/Button'
 import { Money, Spinner } from './ui/misc'
 
-function NotificationItem({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNotification) => void }) {
+function NotificationItem({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNotification, pay?: boolean) => void }) {
   const togglePaid = useTogglePaid()
   const overdue = n.type === 'BILL_OVERDUE'
-  const Icon = overdue ? AlertCircle : Clock
+  const Icon = n.statement ? CreditCard : overdue ? AlertCircle : Clock
 
   return (
     <li
@@ -32,30 +32,36 @@ function NotificationItem({ n, onOpen }: { n: AppNotification; onOpen: (n: AppNo
       <div className="min-w-0 flex-1">
         <button type="button" onClick={() => onOpen(n)} className="block w-full text-left">
           <span className="flex items-baseline justify-between gap-2">
-            <span className="truncate text-sm font-medium">{n.transaction.description}</span>
-            <Money cents={n.transaction.amount} className="shrink-0 text-sm font-semibold" />
+            <span className="truncate text-sm font-medium">{notificationTitle(n)}</span>
+            <Money cents={n.amount} className="shrink-0 text-sm font-semibold" />
           </span>
           <span className="block truncate text-xs text-slate-500">
             <span className={cn('font-medium', overdue ? 'text-rose-600 dark:text-rose-400' : 'text-amber-700 dark:text-amber-400')}>
               {dueLabel(n.daysUntilDue)}
             </span>{' '}
-            · {n.transaction.account.name}
+            · {notificationAccount(n)}
           </span>
         </button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="-ml-2 mt-1 h-7 px-2 text-xs text-brand-600"
-          loading={togglePaid.isPending}
-          onClick={() =>
-            togglePaid.mutate(
-              { id: n.transaction.id, paid: true },
-              { onSuccess: () => toast.success(`"${n.transaction.description}" marcada como paga`) },
-            )
-          }
-        >
-          <CheckCheck className="h-3.5 w-3.5" /> Marcar como pago
-        </Button>
+        {n.statement ? (
+          <Button size="sm" variant="ghost" className="-ml-2 mt-1 h-7 px-2 text-xs text-brand-600" onClick={() => onOpen(n, true)}>
+            <CreditCard className="h-3.5 w-3.5" /> Pagar fatura
+          </Button>
+        ) : (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="-ml-2 mt-1 h-7 px-2 text-xs text-brand-600"
+            loading={togglePaid.isPending}
+            onClick={() =>
+              togglePaid.mutate(
+                { id: n.transaction!.id, paid: true },
+                { onSuccess: () => toast.success(`"${n.transaction!.description}" marcada como paga`) },
+              )
+            }
+          >
+            <CheckCheck className="h-3.5 w-3.5" /> Marcar como pago
+          </Button>
+        )}
       </div>
     </li>
   )
@@ -87,10 +93,10 @@ export function NotificationBell({ className }: { className?: string }) {
   const overdue = data?.items.filter((n) => n.type === 'BILL_OVERDUE') ?? []
   const dueSoon = data?.items.filter((n) => n.type === 'BILL_DUE_SOON') ?? []
 
-  const openNotification = (n: AppNotification) => {
+  const openNotification = (n: AppNotification, pay = false) => {
     if (!n.read) markRead.mutate(n.id)
     setOpen(false)
-    navigate(`/transactions?month=${n.dueDate.slice(0, 7)}&search=${encodeURIComponent(n.transaction.description)}`)
+    navigate(notificationLink(n, pay))
   }
 
   return (

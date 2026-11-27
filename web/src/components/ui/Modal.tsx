@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 
@@ -17,6 +17,8 @@ const sizes = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl' }
 /** Modal acessível baseado no elemento nativo <dialog> (foco preso e Esc para fechar). */
 export function Modal({ open, onClose, title, description, children, footer, size = 'md' }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  const descriptionId = useId()
 
   useEffect(() => {
     const dialog = ref.current
@@ -28,6 +30,8 @@ export function Modal({ open, onClose, title, description, children, footer, siz
   return (
     <dialog
       ref={ref}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
       onClose={onClose}
       onCancel={(e) => {
         e.preventDefault()
@@ -45,8 +49,14 @@ export function Modal({ open, onClose, title, description, children, footer, siz
         <div className="card flex max-h-[90vh] flex-col text-slate-900 dark:text-slate-100">
           <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
             <div>
-              <h2 className="text-base font-semibold">{title}</h2>
-              {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+              <h2 id={titleId} className="text-base font-semibold">
+                {title}
+              </h2>
+              {description && (
+                <p id={descriptionId} className="mt-0.5 text-sm text-slate-500">
+                  {description}
+                </p>
+              )}
             </div>
             <button
               type="button"

@@ -3,6 +3,7 @@ import { validate } from '../../middlewares/validate.js';
 import { idParam } from '../../lib/schemas.js';
 import { createAccountSchema, listAccountsQuery, updateAccountSchema } from './accounts.schemas.js';
 import * as service from './accounts.service.js';
+import { cardRoutes } from '../cards/cards.routes.js';
 
 export const accountRoutes = Router();
 
@@ -26,3 +27,6 @@ accountRoutes.delete('/:id', validate({ params: idParam }), async (req, res) => 
   await service.remove(req.userId, res.locals.params.id);
   res.status(204).end();
 });
+
+// Faturas do cartão de crédito
+accountRoutes.use('/:id/statements', cardRoutes);

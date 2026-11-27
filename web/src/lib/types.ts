@@ -20,6 +20,49 @@ export interface Account {
   balance: number
   color: string
   archived: boolean
+  closingDay: number | null
+  dueDay: number | null
+  creditLimit: number | null
+  card: CardSummary | null
+}
+
+export type StatementStatus = 'OPEN' | 'CLOSED' | 'PAID' | 'OVERDUE'
+
+export interface StatementSummary {
+  month: string
+  periodStart: string
+  closingDate: string
+  dueDate: string
+  paymentWindowEnd: string
+  total: number
+  paid: number
+  remaining: number
+  status: StatementStatus
+}
+
+export interface CardSummary {
+  closingDay: number
+  dueDay: number
+  creditLimit: number | null
+  used: number
+  available: number | null
+  openStatement: StatementSummary
+  dueStatement: StatementSummary | null
+}
+
+export interface CardInfo {
+  id: string
+  name: string
+  color: string
+  closingDay: number
+  dueDay: number
+  creditLimit: number | null
+}
+
+export interface StatementDetail extends StatementSummary {
+  card: CardInfo
+  transactions: Transaction[]
+  payments: Transaction[]
 }
 
 export interface Category {
@@ -108,8 +151,12 @@ export interface ApiErrorBody {
 
 export interface AppNotification {
   id: string
+  kind: 'TRANSACTION' | 'CARD_STATEMENT'
   type: 'BILL_DUE_SOON' | 'BILL_OVERDUE'
-  transactionId: string
+  transactionId: string | null
+  /** Valor da conta ou restante da fatura */
+  amount: number
+  statement: { accountId: string; accountName: string; accountColor: string; month: string; label: string; amount: number } | null
   dueDate: string
   daysUntilDue: number
   read: boolean
@@ -124,7 +171,7 @@ export interface AppNotification {
     installments: number | null
     account: { id: string; name: string; color: string }
     category: { id: string; name: string; color: string; icon: string } | null
-  }
+  } | null
 }
 
 export interface NotificationList {

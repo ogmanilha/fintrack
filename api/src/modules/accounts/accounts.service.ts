@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { NotFoundError } from '../../lib/errors.js';
+import { cardSummary, isConfiguredCard } from '../cards/cards.service.js';
 
 /**
  * Saldo = saldo inicial + receitas - despesas - transferências enviadas + transferências recebidas.
@@ -40,7 +41,14 @@ export async function list(userId: string, includeArchived = false) {
     }),
     computeBalances(userId),
   ]);
-  return accounts.map((a) => ({ ...a, balance: a.initialBalance + (balances.get(a.id) ?? 0) }));
+  return Promise.all(
+    accounts.map(async (a) => ({
+      ...a,
+      balance: a.initialBalance + (balances.get(a.id) ?? 0),
+      // Cartões configurados trazem limite e faturas aberta/a pagar
+      card: isConfiguredCard(a) ? await cardSummary(a) : null,
+    })),
+  );
 }
 
 export async function getOwned(userId: string, id: string) {
@@ -52,7 +60,11 @@ export async function getOwned(userId: string, id: string) {
 export async function get(userId: string, id: string) {
   const account = await getOwned(userId, id);
   const balances = await computeBalances(userId);
-  return { ...account, balance: account.initialBalance + (balances.get(id) ?? 0) };
+  return {
+    ...account,
+    balance: account.initialBalance + (balances.get(id) ?? 0),
+    card: isConfiguredCard(account) ? await cardSummary(account) : null,
+  };
 }
 
 export function create(userId: string, data: Omit<Prisma.AccountUncheckedCreateInput, 'userId'>) {
