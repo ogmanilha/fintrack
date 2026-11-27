@@ -11,6 +11,8 @@ const envSchema = z.object({
   JWT_REFRESH_SECRET: z.string().min(32, 'JWT_REFRESH_SECRET deve ter ao menos 32 caracteres'),
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
+  /** Máximo de requisições de login/cadastro por IP a cada 15 min. */
+  AUTH_RATE_LIMIT: z.coerce.number().int().positive().optional(),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   /** Força o atributo Secure do cookie de refresh. Padrão: true em produção. */
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),

@@ -122,6 +122,8 @@ describe('Lançamentos', () => {
     const csv = await request(app).get('/api/transactions/export').set(u.auth).expect(200);
     expect(csv.headers['content-type']).toContain('text/csv');
     expect(csv.text).toContain("'=cmd");
-    expect(csv.text).toContain('-43,21');
+    // Valores negativos continuam numéricos (sem o prefixo de proteção)
+    expect(csv.text).toContain(';-43,21;');
+    expect(csv.text).not.toContain("'-43,21");
   });
 });

@@ -10,7 +10,7 @@ export const REFRESH_COOKIE = 'ft_refresh';
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: env.NODE_ENV === 'test' ? 1000 : 20,
+  limit: env.AUTH_RATE_LIMIT ?? (env.NODE_ENV === 'test' ? 1000 : 20),
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   message: { error: { code: 'TOO_MANY_REQUESTS', message: 'Muitas tentativas. Tente novamente mais tarde.' } },

@@ -162,8 +162,9 @@ const TYPE_LABEL: Record<string, string> = { INCOME: 'Receita', EXPENSE: 'Despes
 
 function csvCell(value: unknown) {
   const s = value === null || value === undefined ? '' : String(value);
-  // Protege contra CSV injection em planilhas
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  // Protege contra CSV injection em planilhas, sem afetar números negativos (ex.: -123,45)
+  const isNumber = /^-?\d+(,\d+)?$/.test(s);
+  const safe = !isNumber && /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
   return /[";\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 

@@ -41,7 +41,8 @@ Projeto full-stack em **TypeScript** — API REST em Node.js/Express com Postgre
 
 **Infra**
 - Docker Compose (Postgres + API + Nginx servindo o SPA e fazendo proxy de `/api`)
-- GitHub Actions (typecheck, testes, lint e build)
+- Playwright (testes end-to-end em desktop e mobile)
+- GitHub Actions (typecheck, testes de integração, lint, build e E2E)
 
 ## 🏗️ Arquitetura
 
@@ -69,6 +70,9 @@ fintrack/
 │   │   ├── app.ts               # Montagem do Express (testável sem subir servidor)
 │   │   └── server.ts            # Bootstrap + graceful shutdown
 │   └── tests/                   # Testes de integração
+├── e2e/
+│   ├── playwright.config.ts     # Sobe API + build de produção do frontend num banco isolado
+│   └── tests/                   # Fluxos completos no navegador (desktop e mobile)
 └── web/
     └── src/
         ├── components/          # UI reutilizável, layout, formulário de lançamento
@@ -141,6 +145,24 @@ createdb -U finance finance_test
 npm test
 ```
 
+### Testes end-to-end (Playwright)
+
+Rodam no navegador contra a **build de produção** do frontend (`vite preview`) e a API real, usando o banco isolado `finance_e2e`. O Playwright sobe os dois servidores sozinho, aplica as migrations e recria o usuário demo.
+
+```bash
+createdb -U finance finance_e2e
+```
+
+```bash
+npx --prefix e2e playwright install chromium
+```
+
+```bash
+npm run test:e2e
+```
+
+Para depurar com a interface do Playwright, use `npm run test:ui --prefix e2e`. Para outro banco, defina `E2E_DATABASE_URL`. Em caso de falha, o relatório HTML fica em `e2e/playwright-report` (no CI, é publicado como artefato com trace, vídeo e screenshot).
+
 ## 📡 API
 
 ### 📘 Documentação interativa (Swagger)
@@ -195,12 +217,22 @@ curl -X POST http://localhost:3333/api/transactions \
 
 ## 🧪 Testes
 
-28 testes de integração cobrindo: cadastro/login/validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários, CRUD de contas e categorias, cálculo de saldo com transferências e pendentes, regras de negócio dos lançamentos, parcelamento (incluindo 31/jan → 28/fev e distribuição de centavos), filtros/paginação/ordenação, exportação CSV, orçamentos, metas, dashboard e a documentação (especificação OpenAPI válida, segurança das rotas e exemplos executáveis).
+**Integração (API) — 28 testes:** cobrindo: cadastro/login/validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários, CRUD de contas e categorias, cálculo de saldo com transferências e pendentes, regras de negócio dos lançamentos, parcelamento (incluindo 31/jan → 28/fev e distribuição de centavos), filtros/paginação/ordenação, exportação CSV, orçamentos, metas, dashboard e a documentação (especificação OpenAPI válida, segurança das rotas e exemplos executáveis).
+
+**End-to-end (Playwright) — 32 testes:**
+- **Autenticação:** cadastro, validação de formulário, login, erro de senha, sessão mantida após recarregar, logout, proteção de rotas e 404
+- **Dashboard:** indicadores, gráficos, orçamentos, navegação entre meses, tema escuro persistente e link para o Swagger
+- **Lançamentos:** criação pelo dashboard, validação, parcelamento com exclusão da série, filtros e busca refletidos na URL, edição, alternância de situação, ordenação e download do CSV
+- **Contas e categorias:** saldos após transferência, transferência para a própria conta bloqueada, arquivamento, exclusão e categoria nova usada num lançamento
+- **Orçamentos e metas:** percentual gasto, alerta de limite estourado, cópia do mês anterior, aportes, resgate inválido e meta concluída
+- **Perfil:** troca de nome, troca de senha e exclusão de conta
+- **Mobile (Pixel 7):** sem rolagem horizontal em nenhuma página, menu lateral e lista no lugar da tabela
+
+No CI, o job E2E roda depois dos jobs da API e do frontend.
 
 ## 🗺️ Próximos passos (ideias)
 
 - Importação de extratos (CSV/OFX)
-- Testes E2E com Playwright no CI
 - Notificações de contas a vencer
 - Relatórios anuais e comparativos
 
