@@ -23,6 +23,11 @@ const envSchema = z.object({
   VAPID_SUBJECT: z.string().default('mailto:admin@example.com'),
   /** Pasta com a build do frontend (web/dist). Se definida, a API também serve o app (deploy em um único serviço). */
   STATIC_DIR: z.string().optional(),
+  /**
+   * Segundos em que um refresh token recém-trocado ainda é aceito. Cobre respostas perdidas
+   * (aba recarregada ou rede instável no meio do refresh) sem acusar roubo de sessão.
+   */
+  REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).max(300).default(60),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   /** Força o atributo Secure do cookie de refresh. Padrão: true em produção. */
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),

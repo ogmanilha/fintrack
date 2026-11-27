@@ -94,7 +94,11 @@ export async function login(input: LoginInput) {
   return { user: toPublicUser(user), ...(await issueTokens(user.id)) };
 }
 
-/** Rotaciona o refresh token. Reuso de token revogado invalida todas as sessões do usuário. */
+/**
+ * Rotaciona o refresh token. Reuso de token revogado invalida todas as sessões do usuário
+ * (provável roubo) — exceto um token trocado há poucos segundos: a resposta do refresh anterior
+ * pode ter se perdido (aba recarregada, rede instável) e o navegador ainda tem o token antigo.
+ */
 export async function refresh(token: string | undefined) {
   if (!token) throw new UnauthorizedError('Sessão expirada');
 
@@ -105,7 +109,11 @@ export async function refresh(token: string | undefined) {
 
   if (!stored) throw new UnauthorizedError('Sessão inválida');
 
-  if (stored.revokedAt) {
+  const now = new Date();
+  const withinGrace =
+    stored.rotatedAt !== null && now.getTime() - stored.rotatedAt.getTime() <= env.REFRESH_REUSE_GRACE_SECONDS * 1000;
+
+  if (stored.revokedAt && !withinGrace) {
     await prisma.refreshToken.updateMany({
       where: { userId: stored.userId, revokedAt: null },
       data: { revokedAt: new Date() },
@@ -113,9 +121,11 @@ export async function refresh(token: string | undefined) {
     throw new UnauthorizedError('Sessão inválida');
   }
 
-  if (stored.expiresAt < new Date()) throw new UnauthorizedError('Sessão expirada');
+  if (stored.expiresAt < now) throw new UnauthorizedError('Sessão expirada');
 
-  await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: new Date() } });
+  if (!stored.revokedAt) {
+    await prisma.refreshToken.update({ where: { id: stored.id }, data: { revokedAt: now, rotatedAt: now } });
+  }
 
   return { user: toPublicUser(stored.user), ...(await issueTokens(stored.userId)) };
 }

@@ -81,6 +81,8 @@ model RefreshToken {
   userId    String
   expiresAt DateTime
   revokedAt DateTime?
+  /// Preenchido quando o token foi trocado por um novo (rotação) — e não revogado por logout/troca de senha
+  rotatedAt DateTime?
   createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
