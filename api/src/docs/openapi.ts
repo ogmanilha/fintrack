@@ -34,6 +34,7 @@ import {
 import { contributeSchema, createGoalSchema, updateGoalSchema } from '../modules/goals/goals.schemas.js';
 import { monthQuery } from '../modules/dashboard/dashboard.routes.js';
 import { commitImportSchema, previewImportSchema } from '../modules/imports/imports.schemas.js';
+import { createRuleSchema, matchTypes, ruleInputSchema, suggestQuery, updateRuleSchema } from '../modules/categorization/rules.schemas.js';
 
 const registry = new OpenAPIRegistry();
 
@@ -617,6 +618,10 @@ const ImportPreview = registry.register(
         amount: cents,
         type: z.enum(['INCOME', 'EXPENSE']),
         categoryId: uuid.nullable().openapi({ description: 'Categoria sugerida' }),
+        categorySource: z
+          .enum(['file', 'rule', 'history', 'keyword', 'default'])
+          .nullable()
+          .openapi({ description: 'Origem da sugestão: coluna do arquivo, regra do usuário, histórico, palavra-chave ou padrão' }),
         externalId: z.string().openapi({ example: 'ofx:20261102001' }),
         status: z.enum(['new', 'duplicate', 'imported']).openapi({
           description: '`imported`: já importado antes (mesmo ID de origem). `duplicate`: há um lançamento manual com mesma data, tipo e valor.',
@@ -724,6 +729,92 @@ path('post', '/notifications/read-all', {
   responses: { 200: json(z.object({ updated: z.number().int() }), 'Quantidade marcada', { updated: 3 }) },
 });
 
+// Regras de categorização
+const CategoryRule = registry.register(
+  'CategoryRule',
+  z.object({
+    id: uuid,
+    userId: uuid,
+    pattern: z.string().openapi({ example: 'uber' }),
+    matchType: z.enum(matchTypes),
+    categoryId: uuid,
+    category: ref.extend({ icon: z.string(), type: z.enum(['INCOME', 'EXPENSE']) }),
+    matchCount: z.number().int().openapi({ description: 'Lançamentos existentes que correspondem' }),
+    pendingCount: z.number().int().openapi({ description: 'Desses, quantos estão em outra categoria' }),
+    createdAt: dateTime,
+    updatedAt: dateTime,
+  }),
+);
+const ruleExample = { pattern: 'uber', matchType: 'CONTAINS', categoryId: '<id de categoria de despesa>' };
+
+path('get', '/category-rules', {
+  tags: ['Regras de categorização'],
+  summary: 'Listar regras',
+  description:
+    'Regras aplicadas automaticamente na importação de extratos e sugeridas no formulário de lançamento. ' +
+    'Comparação sem acentos e sem diferenciar maiúsculas. Valem só para lançamentos do mesmo tipo da categoria. ' +
+    'Quando várias correspondem, vence a mais específica: `EQUALS` > `STARTS_WITH` > `CONTAINS`, depois o texto mais longo.',
+  responses: { 200: json(z.array(CategoryRule), 'Regras com contagem de correspondências') },
+});
+path('post', '/category-rules/preview', {
+  tags: ['Regras de categorização'],
+  summary: 'Simular regra',
+  description: 'Mostra quantos lançamentos existentes a regra afetaria, sem gravar.',
+  body: ruleInputSchema,
+  example: ruleExample,
+  responses: {
+    200: json(z.object({ matchCount: z.number().int(), pendingCount: z.number().int(), examples: z.array(z.string()) }), 'Simulação', {
+      matchCount: 12,
+      pendingCount: 3,
+      examples: ['UBER *TRIP 8821', 'UBER EATS'],
+    }),
+    422: errors[422],
+  },
+});
+path('post', '/category-rules', {
+  tags: ['Regras de categorização'],
+  summary: 'Criar regra',
+  body: createRuleSchema,
+  example: { ...ruleExample, applyToExisting: true },
+  responses: {
+    201: json(CategoryRule.omit({ matchCount: true, pendingCount: true }).extend({ applied: z.number().int() }), 'Regra criada (applied = lançamentos recategorizados)'),
+    409: err('Regra duplicada', 'CONFLICT', 'Já existe uma regra com esse texto'),
+    422: errors[422],
+  },
+});
+path('patch', '/category-rules/{id}', {
+  tags: ['Regras de categorização'],
+  summary: 'Editar regra',
+  params: idParam,
+  body: updateRuleSchema,
+  example: { matchType: 'STARTS_WITH' },
+  responses: { 200: json(CategoryRule.omit({ matchCount: true, pendingCount: true }), 'Regra atualizada'), 404: errors[404], 422: errors[422] },
+});
+path('post', '/category-rules/{id}/apply', {
+  tags: ['Regras de categorização'],
+  summary: 'Aplicar a lançamentos existentes',
+  params: idParam,
+  responses: { 200: json(z.object({ updated: z.number().int() }), 'Lançamentos recategorizados', { updated: 3 }), 404: errors[404] },
+});
+path('delete', '/category-rules/{id}', {
+  tags: ['Regras de categorização'],
+  summary: 'Excluir regra',
+  params: idParam,
+  responses: { ...noContent, 404: errors[404] },
+});
+path('get', '/categorization/suggest', {
+  tags: ['Regras de categorização'],
+  summary: 'Sugerir categoria para uma descrição',
+  description: 'Ordem: regras do usuário → histórico (mesma descrição) → palavras-chave. Sem pista, retorna `categoryId: null`.',
+  query: suggestQuery,
+  responses: {
+    200: json(
+      z.object({ categoryId: uuid.nullable(), source: z.enum(['rule', 'history', 'keyword']).nullable(), ruleId: uuid.optional() }),
+      'Sugestão',
+    ),
+  },
+});
+
 /* ------------------------------------------------------------------ */
 
 let cached: ReturnType<OpenApiGeneratorV3['generateDocument']> | null = null;
@@ -750,6 +841,7 @@ export function getOpenApiDocument() {
       { name: 'Categorias' },
       { name: 'Lançamentos' },
       { name: 'Importação' },
+      { name: 'Regras de categorização' },
       { name: 'Notificações' },
       { name: 'Orçamentos' },
       { name: 'Metas' },

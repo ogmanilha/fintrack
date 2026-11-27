@@ -31,6 +31,8 @@ export class Api {
   createAccount = (data: { name: string; initialBalance?: number; type?: string }) =>
     this.call<{ id: string }>('post', '/accounts', data);
   createTransaction = (data: Record<string, unknown>) => this.call<{ id: string }[]>('post', '/transactions', data);
+  createRule = (data: { pattern: string; categoryId: string; matchType?: string }) =>
+    this.call<{ id: string }>('post', '/category-rules', data);
   createBudget = (data: { categoryId: string; month: string; amount: number }) => this.call('post', '/budgets', data);
 
   async categoryId(name: string) {

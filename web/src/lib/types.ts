@@ -132,3 +132,16 @@ export interface NotificationList {
   summary: { overdue: { count: number; amount: number }; dueSoon: { count: number; amount: number } }
   items: AppNotification[]
 }
+
+export type RuleMatchType = 'CONTAINS' | 'STARTS_WITH' | 'EQUALS'
+
+export interface CategoryRule {
+  id: string
+  pattern: string
+  matchType: RuleMatchType
+  categoryId: string
+  category: { id: string; name: string; color: string; icon: string; type: CategoryType }
+  matchCount: number
+  pendingCount: number
+  createdAt: string
+}

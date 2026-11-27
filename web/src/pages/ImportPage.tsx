@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type DragEvent } from 'react'
 import { Link } from 'react-router'
 import axios from 'axios'
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, FileUp, RotateCcw, Upload, Wallet } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, FileSpreadsheet, FileUp, RotateCcw, Upload, Wallet, Wand2 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   useAccounts, useCategories, useImportCommit, useImportPreview,
@@ -11,7 +11,9 @@ import { getErrorMessage } from '@/lib/api'
 import { cn } from '@/lib/cn'
 import { MAX_IMPORT_BYTES, readStatementFile } from '@/lib/files'
 import { formatDate } from '@/lib/format'
-import type { ApiErrorBody } from '@/lib/types'
+import type { ApiErrorBody, CategoryRule } from '@/lib/types'
+import { ruleMatches, suggestPattern } from '@/lib/rules'
+import { RuleFormModal } from '@/components/RuleFormModal'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
 import { Badge, EmptyState, Money, PageHeader, Skeleton, Spinner } from '@/components/ui/misc'
@@ -171,14 +173,17 @@ function CategorySelect({
   row,
   categories,
   onChange,
+  onCreateRule,
   className,
 }: {
   row: EditableRow
   categories: { id: string; name: string; type: string }[]
   onChange: (id: string | null) => void
+  onCreateRule: () => void
   className?: string
 }) {
   return (
+    <div className="flex items-center gap-1">
     <Select
       value={row.categoryId ?? ''}
       onChange={(e) => onChange(e.target.value || null)}
@@ -195,6 +200,19 @@ function CategorySelect({
           </option>
         ))}
     </Select>
+      <button
+        type="button"
+        onClick={onCreateRule}
+        title={row.categorySource === 'rule' ? 'Categorizada por uma regra · criar outra' : 'Criar regra a partir desta descrição'}
+        aria-label={`Criar regra a partir de ${row.description}`}
+        className={cn(
+          'shrink-0 rounded-md p-1.5 transition hover:bg-slate-100 dark:hover:bg-slate-800',
+          row.categorySource === 'rule' ? 'text-brand-600' : 'text-slate-400 hover:text-brand-600',
+        )}
+      >
+        <Wand2 className="h-4 w-4" />
+      </button>
+    </div>
   )
 }
 
@@ -213,6 +231,20 @@ export default function ImportPage() {
   const [rows, setRows] = useState<EditableRow[]>([])
   const [result, setResult] = useState<{ imported: number; skipped: number; accountId: string } | null>(null)
   const [reading, setReading] = useState(false)
+  const [ruleFor, setRuleFor] = useState<EditableRow | null>(null)
+
+  /** Nova regra vale na hora para as demais linhas parecidas desta importação. */
+  const applyRuleLocally = (rule: CategoryRule) => {
+    let affected = 0
+    setRows((rs) =>
+      rs.map((r) => {
+        if (r.type !== rule.category.type || !ruleMatches(rule.pattern, rule.matchType, r.description)) return r
+        affected++
+        return { ...r, categoryId: rule.categoryId, categorySource: 'rule' }
+      }),
+    )
+    setTimeout(() => affected && toast.info(`Regra aplicada a ${affected} linha(s) desta importação`), 0)
+  }
 
   const defaultAccount =
     accounts.find((a) => a.type === 'CHECKING') ?? accounts.find((a) => a.type !== 'CREDIT_CARD') ?? accounts[0]
@@ -517,7 +549,13 @@ export default function ImportPage() {
                       aria-label={`Descrição da linha ${row.line}`}
                       className="h-9"
                     />
-                    <CategorySelect row={row} categories={categories} onChange={(categoryId) => updateRow(i, { categoryId })} className="h-9" />
+                    <CategorySelect
+                      row={row}
+                      categories={categories}
+                      onChange={(categoryId) => updateRow(i, { categoryId, categorySource: null })}
+                      onCreateRule={() => setRuleFor(row)}
+                      className="h-9 flex-1"
+                    />
                   </li>
                 ))}
               </ul>
@@ -569,7 +607,8 @@ export default function ImportPage() {
                           <CategorySelect
                             row={row}
                             categories={categories}
-                            onChange={(categoryId) => updateRow(i, { categoryId })}
+                            onChange={(categoryId) => updateRow(i, { categoryId, categorySource: null })}
+                            onCreateRule={() => setRuleFor(row)}
                             className="min-w-40"
                           />
                         </td>
@@ -610,6 +649,12 @@ export default function ImportPage() {
           </div>
         </div>
       )}
+      <RuleFormModal
+        open={!!ruleFor}
+        onClose={() => setRuleFor(null)}
+        defaults={ruleFor ? { pattern: suggestPattern(ruleFor.description), categoryId: ruleFor.categoryId ?? '' } : undefined}
+        onSaved={applyRuleLocally}
+      />
     </>
   )
 }

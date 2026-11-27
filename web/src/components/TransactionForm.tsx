@@ -1,9 +1,9 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { ArrowDownCircle, ArrowLeftRight, ArrowUpCircle } from 'lucide-react'
-import { useAccounts, useCategories, useSaveTransaction, type TransactionInput } from '@/hooks/queries'
+import { suggestCategory, useAccounts, useCategories, useSaveTransaction, type SuggestionSource, type TransactionInput } from '@/hooks/queries'
 import type { Transaction, TransactionType } from '@/lib/types'
 import { cn } from '@/lib/cn'
 import { formatMoney, toDateInput, today } from '@/lib/format'
@@ -37,6 +37,12 @@ const schema = z
   })
 
 type FormValues = z.infer<typeof schema>
+
+const SUGGESTION_HINT: Record<SuggestionSource, string> = {
+  rule: '✨ Sugerida pela sua regra',
+  history: '✨ Sugerida pelo seu histórico',
+  keyword: '✨ Sugerida por palavra-chave',
+}
 
 const TYPES: { value: TransactionType; label: string; icon: typeof ArrowUpCircle; active: string }[] = [
   { value: 'EXPENSE', label: 'Despesa', icon: ArrowDownCircle, active: 'bg-rose-600 text-white' },
@@ -80,13 +86,34 @@ export function TransactionFormModal({ open, onClose, transaction, defaultType =
     control,
     watch,
     setValue,
+    getValues,
     reset,
     formState: { errors },
   } = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: defaults })
 
+  const [suggested, setSuggested] = useState<SuggestionSource | null>(null)
+
   useEffect(() => {
-    if (open) reset(defaults)
+    if (open) {
+      reset(defaults)
+      setSuggested(null)
+    }
   }, [open, defaults, reset])
+
+  /** Preenche a categoria a partir das regras/histórico quando o usuário ainda não escolheu. */
+  const suggestFromDescription = async () => {
+    const { description, type, categoryId } = getValues()
+    if (isEdit || type === 'TRANSFER' || categoryId || description.trim().length < 2) return
+    try {
+      const s = await suggestCategory(description.trim(), type)
+      if (s.categoryId && !getValues('categoryId') && getValues('type') === type) {
+        setValue('categoryId', s.categoryId, { shouldValidate: true })
+        setSuggested(s.source)
+      }
+    } catch {
+      /* sugestão é opcional */
+    }
+  }
 
   const type = watch('type')
   const mode = watch('recurrenceMode')
@@ -139,6 +166,7 @@ export function TransactionFormModal({ open, onClose, transaction, defaultType =
               onClick={() => {
                 setValue('type', value)
                 setValue('categoryId', '')
+                setSuggested(null)
               }}
               className={cn(
                 'flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-sm font-medium transition',
@@ -167,7 +195,7 @@ export function TransactionFormModal({ open, onClose, transaction, defaultType =
         </div>
 
         <Field label="Descrição" htmlFor="description" error={errors.description?.message}>
-          <Input id="description" placeholder="Ex.: Supermercado" aria-invalid={!!errors.description} {...register('description')} />
+          <Input id="description" placeholder="Ex.: Supermercado" aria-invalid={!!errors.description} {...register('description', { onBlur: suggestFromDescription })} />
         </Field>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -193,8 +221,13 @@ export function TransactionFormModal({ open, onClose, transaction, defaultType =
               </Select>
             </Field>
           ) : (
-            <Field label="Categoria" htmlFor="categoryId" error={errors.categoryId?.message}>
-              <Select id="categoryId" {...register('categoryId')}>
+            <Field
+              label="Categoria"
+              htmlFor="categoryId"
+              error={errors.categoryId?.message}
+              hint={suggested ? SUGGESTION_HINT[suggested] : undefined}
+            >
+              <Select id="categoryId" {...register('categoryId', { onChange: () => setSuggested(null) })}>
                 <option value="">Selecione…</option>
                 {filteredCategories.map((c) => (
                   <option key={c.id} value={c.id}>

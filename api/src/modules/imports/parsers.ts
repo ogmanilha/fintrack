@@ -4,6 +4,7 @@
  */
 import crypto from 'node:crypto';
 import { AppError } from '../../lib/errors.js';
+import { normalizeText } from '../../lib/text.js';
 
 export interface ParsedRow {
   /** Linha no arquivo (1-based) ou posição no OFX, para mensagens. */
@@ -35,15 +36,7 @@ const MAX_DESCRIPTION = 120;
 /* Utilitários                                                         */
 /* ------------------------------------------------------------------ */
 
-export function normalizeText(value: string) {
-  return value
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9& ]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+export { normalizeText };
 
 function cleanDescription(value: string) {
   const s = value.replace(/\s+/g, ' ').trim();

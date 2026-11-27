@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, getErrorMessage } from '@/lib/api'
-import type { Account, Budget, Category, CategoryType, Dashboard, Goal, NotificationList, Paginated, Transaction, User } from '@/lib/types'
+import type { Account, Budget, Category, CategoryRule, CategoryType, Dashboard, Goal, NotificationList, Paginated, RuleMatchType, Transaction, User } from '@/lib/types'
 
 /** Mutação padrão: invalida as chaves afetadas e exibe toast de sucesso/erro. */
 function useApiMutation<TVars, TData = unknown>(
@@ -224,6 +224,7 @@ export interface ImportPreviewRow {
   amount: number
   type: 'INCOME' | 'EXPENSE'
   categoryId: string | null
+  categorySource?: 'file' | 'rule' | 'history' | 'keyword' | 'default' | null
   externalId: string
   status: 'new' | 'duplicate' | 'imported'
 }
@@ -283,3 +284,56 @@ export const useMarkNotificationRead = () =>
 
 export const useMarkAllNotificationsRead = () =>
   useApiMutation(() => api.post('/notifications/read-all'), { invalidate: [['notifications']] })
+
+/* ---------- Regras de categorização ---------- */
+export const useCategoryRules = () =>
+  useQuery({ queryKey: ['category-rules'], queryFn: () => api.get<CategoryRule[]>('/category-rules').then((r) => r.data) })
+
+export interface RuleInput {
+  pattern: string
+  matchType: RuleMatchType
+  categoryId: string
+}
+
+export const useRulePreview = (input: RuleInput | null) =>
+  useQuery({
+    queryKey: ['category-rules', 'preview', input],
+    queryFn: () =>
+      api
+        .post<{ matchCount: number; pendingCount: number; examples: string[] }>('/category-rules/preview', input)
+        .then((r) => r.data),
+    enabled: !!input,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+
+export const useSaveRule = () =>
+  useApiMutation(
+    ({ id, applyToExisting, ...data }: RuleInput & { id?: string; applyToExisting?: boolean }) =>
+      (id ? api.patch(`/category-rules/${id}`, data) : api.post('/category-rules', { ...data, applyToExisting })).then(
+        (r) => r.data as CategoryRule & { applied?: number },
+      ),
+    {
+      invalidate: [['category-rules'], ...FINANCIAL],
+      success: (r) => (r.applied ? `Regra salva · ${r.applied} lançamento(s) recategorizado(s)` : 'Regra salva'),
+    },
+  )
+
+export const useApplyRule = () =>
+  useApiMutation((id: string) => api.post<{ updated: number }>(`/category-rules/${id}/apply`).then((r) => r.data), {
+    invalidate: [['category-rules'], ...FINANCIAL],
+    success: (d) => (d.updated ? `${d.updated} lançamento(s) recategorizado(s)` : 'Nada para recategorizar'),
+  })
+
+export const useDeleteRule = () =>
+  useApiMutation((id: string) => api.delete(`/category-rules/${id}`), {
+    invalidate: [['category-rules']],
+    success: 'Regra excluída',
+  })
+
+export type SuggestionSource = 'rule' | 'history' | 'keyword'
+
+export const suggestCategory = (description: string, type: 'INCOME' | 'EXPENSE') =>
+  api
+    .get<{ categoryId: string | null; source: SuggestionSource | null }>('/categorization/suggest', { params: { description, type } })
+    .then((r) => r.data)

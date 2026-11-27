@@ -12,6 +12,7 @@ import { goalRoutes } from './modules/goals/goals.routes.js';
 import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { importRoutes } from './modules/imports/imports.routes.js';
 import { notificationRoutes } from './modules/notifications/notifications.routes.js';
+import { categorizationRoutes, ruleRoutes } from './modules/categorization/rules.routes.js';
 
 export const routes = Router();
 
@@ -44,3 +45,5 @@ routes.use('/goals', goalRoutes);
 routes.use('/dashboard', dashboardRoutes);
 routes.use('/imports', importRoutes);
 routes.use('/notifications', notificationRoutes);
+routes.use('/category-rules', ruleRoutes);
+routes.use('/categorization', categorizationRoutes);

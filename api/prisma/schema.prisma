@@ -23,6 +23,12 @@ enum CategoryType {
   EXPENSE
 }
 
+enum RuleMatchType {
+  CONTAINS
+  STARTS_WITH
+  EQUALS
+}
+
 enum NotificationType {
   BILL_DUE_SOON
   BILL_OVERDUE
@@ -54,6 +60,7 @@ model User {
   goals         Goal[]
   refreshTokens RefreshToken[]
   notifications Notification[]
+  categoryRules CategoryRule[]
 }
 
 model RefreshToken {
@@ -98,9 +105,10 @@ model Category {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   transactions Transaction[]
   budgets      Budget[]
+  rules        CategoryRule[]
 
   @@unique([userId, name, type])
   @@index([userId])
@@ -192,4 +200,25 @@ model Notification {
   @@unique([userId, dedupeKey])
   @@index([userId, readAt])
   @@index([transactionId])
+}
+
+/// Regra de categorização automática ("descrição contém UBER → Transporte").
+/// Vale para lançamentos do mesmo tipo da categoria (receita/despesa).
+model CategoryRule {
+  id         String        @id @default(uuid())
+  userId     String
+  /// Texto como o usuário digitou
+  pattern    String
+  /// Texto normalizado (minúsculas, sem acentos) usado na comparação
+  normalized String
+  matchType  RuleMatchType @default(CONTAINS)
+  categoryId String
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, normalized, matchType])
+  @@index([userId])
 }
