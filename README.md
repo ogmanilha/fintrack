@@ -124,7 +124,9 @@ fintrack/
 
 O [`render.yaml`](render.yaml) cria um Postgres e **um único serviço web**: a API serve também o frontend compilado (`STATIC_DIR`), então app e API ficam no mesmo endereço e o cookie de sessão funciona sem configuração entre domínios. A cada inicialização o serviço aplica as migrations e **recria a conta demo** — no plano gratuito ele hiberna sem uso, então quem chega encontra a demo limpa. Os segredos JWT são gerados pelo Render e as chaves de push são geradas pelo próprio app na primeira inicialização (guardadas no banco) — nada a preencher no painel.
 
-Limitações do plano gratuito do Render: o serviço hiberna após ~15 min sem acesso (o primeiro acesso depois disso leva ~1 min) e o Postgres gratuito expira após 30 dias — para algo permanente, use um banco externo (ex.: Neon) definindo `DATABASE_URL` manualmente.
+O workflow [`keep-alive.yml`](.github/workflows/keep-alive.yml) acessa `/api/health` a cada 5 minutos para a demo **não hibernar** (assim o job de alertas e o push continuam rodando). Para outra URL, defina a variável de repositório `DEMO_URL`. Ficar ligado o mês todo usa ~744 das 750 horas gratuitas do Render por workspace.
+
+Limitações do plano gratuito do Render: sem o workflow acima, o serviço hiberna após ~15 min sem acesso (o primeiro acesso depois disso leva ~1 min) e o Postgres gratuito expira após 30 dias — para algo permanente, use um banco externo (ex.: Neon) definindo `DATABASE_URL` manualmente.
 
 ## 🚀 Como rodar
 
