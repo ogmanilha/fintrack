@@ -30,10 +30,6 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
-      # Conexão bancária (opcional): credenciais da Pluggy exportadas antes do `docker compose up`
-      PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:-}
-      PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:-}
-      PLUGGY_INCLUDE_SANDBOX: ${PLUGGY_INCLUDE_SANDBOX:-true}
     depends_on:
       db:
         condition: service_healthy

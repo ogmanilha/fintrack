@@ -28,21 +28,6 @@ const envSchema = z.object({
    * (aba recarregada ou rede instável no meio do refresh) sem acusar roubo de sessão.
    */
   REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).max(300).default(60),
-  /** Conexão bancária via Pluggy (Open Finance). Sem as credenciais, o recurso fica desativado. */
-  PLUGGY_CLIENT_ID: z.string().optional(),
-  PLUGGY_CLIENT_SECRET: z.string().optional(),
-  PLUGGY_API_URL: z.string().url().default('https://api.pluggy.ai'),
-  /** Mostrar os bancos de teste (sandbox) da Pluggy no widget — útil na demo pública */
-  PLUGGY_INCLUDE_SANDBOX: z.enum(['true', 'false']).default('false'),
-  /** Segredo incluído na URL do webhook (?token=...) para validar os avisos da Pluggy */
-  PLUGGY_WEBHOOK_TOKEN: z.string().optional(),
-  /** URL pública do app (para montar a URL do webhook). No Render, usa RENDER_EXTERNAL_URL. */
-  PUBLIC_URL: z.string().url().optional(),
-  RENDER_EXTERNAL_URL: z.string().url().optional(),
-  /** Intervalo da sincronização automática das conexões bancárias (minutos; 0 desliga) */
-  BANK_SYNC_JOB_MINUTES: z.coerce.number().int().min(0).default(360),
-  /** Dias de histórico trazidos na primeira sincronização */
-  BANK_SYNC_INITIAL_DAYS: z.coerce.number().int().min(1).max(365).default(90),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
   /** Força o atributo Secure do cookie de refresh. Padrão: true em produção. */
   COOKIE_SECURE: z.enum(['true', 'false']).optional(),

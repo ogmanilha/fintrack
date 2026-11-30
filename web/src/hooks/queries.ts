@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { api, getErrorMessage } from '@/lib/api'
-import type { Account, AnnualReport, BankConnection, BankSyncSummary, Forecast, ForecastMode, Budget, CardInfo, CompareReport, StatementDetail, StatementSummary, Category, CategoryRule, CategoryType, Dashboard, Goal, NotificationList, Paginated, RuleMatchType, Transaction, User } from '@/lib/types'
+import type { Account, AnnualReport, Forecast, ForecastMode, Budget, CardInfo, CompareReport, StatementDetail, StatementSummary, Category, CategoryRule, CategoryType, Dashboard, Goal, NotificationList, Paginated, RuleMatchType, Transaction, User } from '@/lib/types'
 
 /** Mutação padrão: invalida as chaves afetadas e exibe toast de sucesso/erro. */
 function useApiMutation<TVars, TData = unknown>(
@@ -387,54 +387,4 @@ export const useForecast = (days: number, mode: ForecastMode) =>
     queryKey: ['forecast', days, mode],
     queryFn: () => api.get<Forecast>('/forecast', { params: { days, mode } }).then((r) => r.data),
     placeholderData: keepPreviousData,
-  })
-
-/* ---------- Conexão bancária ---------- */
-export const useBankConnections = () =>
-  useQuery({
-    queryKey: ['bank-connections'],
-    queryFn: () =>
-      api
-        .get<{ enabled: boolean; includeSandbox: boolean; connections: BankConnection[] }>('/bank-connections')
-        .then((r) => r.data),
-  })
-
-const BANKING = [['bank-connections'], ...FINANCIAL]
-
-const syncMessage = (s: BankSyncSummary) =>
-  s.created || s.updated || s.removed
-    ? `${s.created} lançamento(s) novo(s)` + (s.updated ? `, ${s.updated} atualizado(s)` : '') + (s.removed ? `, ${s.removed} removido(s)` : '')
-    : 'Tudo em dia — nenhum lançamento novo'
-
-/** Sem `connectionId`: nova conexão. Com ele: reautoriza uma conexão existente (modo de atualização do widget). */
-export const getBankConnectToken = (connectionId?: string) =>
-  api
-    .post<{ accessToken: string; includeSandbox: boolean; updateItem: string | null }>('/bank-connections/connect-token', { connectionId })
-    .then((r) => r.data)
-
-export const useRegisterBank = () =>
-  useApiMutation(
-    (itemId: string) =>
-      api.post<{ connection: BankConnection; summary: BankSyncSummary }>('/bank-connections', { itemId }).then((r) => r.data),
-    { invalidate: BANKING, success: (d) => `${d.connection.institutionName} conectado · ${syncMessage(d.summary)}` },
-  )
-
-export const useLinkBankAccount = () =>
-  useApiMutation(
-    ({ id, accountId }: { id: string; accountId: string | null }) =>
-      api.patch(`/bank-connections/accounts/${id}`, { accountId }).then((r) => r.data),
-    { invalidate: BANKING, success: 'Destino atualizado — sincronize para importar' },
-  )
-
-export const useSyncBank = () =>
-  useApiMutation(
-    ({ id, refresh }: { id: string; refresh?: boolean }) =>
-      api.post<BankSyncSummary>(`/bank-connections/${id}/${refresh ? 'refresh' : 'sync'}`).then((r) => r.data),
-    { invalidate: BANKING, success: syncMessage },
-  )
-
-export const useDisconnectBank = () =>
-  useApiMutation((id: string) => api.delete(`/bank-connections/${id}`), {
-    invalidate: BANKING,
-    success: 'Banco desconectado. Os lançamentos importados foram mantidos.',
   })

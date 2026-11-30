@@ -16,7 +16,6 @@
     "axios": "^1.21.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.82.0",
-    "pluggy-connect-sdk": "2.15.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",

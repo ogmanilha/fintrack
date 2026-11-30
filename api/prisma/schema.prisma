@@ -23,10 +23,6 @@ enum CategoryType {
   EXPENSE
 }
 
-enum BankProvider {
-  PLUGGY
-}
-
 enum RuleMatchType {
   CONTAINS
   STARTS_WITH
@@ -77,7 +73,6 @@ model User {
   notifications     Notification[]
   categoryRules     CategoryRule[]
   pushSubscriptions PushSubscription[]
-  bankConnections   BankConnection[]
 }
 
 model RefreshToken {
@@ -112,11 +107,10 @@ model Account {
   createdAt      DateTime    @default(now())
   updatedAt      DateTime    @updatedAt
 
-  user              User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  transactions      Transaction[]     @relation("AccountTransactions")
-  incomingTransfers Transaction[]     @relation("TransferDestination")
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions      Transaction[]  @relation("AccountTransactions")
+  incomingTransfers Transaction[]  @relation("TransferDestination")
   notifications     Notification[]
-  bankAccountLinks  BankAccountLink[]
 
   @@unique([userId, name])
   @@index([userId])
@@ -279,51 +273,4 @@ model PushSubscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
-}
-
-/// Conexão com uma instituição via agregador Open Finance (um "item" da Pluggy).
-/// Nunca guardamos credenciais do banco: o consentimento é dado no app da instituição.
-model BankConnection {
-  id              String       @id @default(uuid())
-  userId          String
-  provider        BankProvider @default(PLUGGY)
-  /// Identificador do item no agregador
-  externalItemId  String       @unique
-  institutionName String
-  institutionLogo String?
-  /// Status do item no agregador (ex.: UPDATED, UPDATING, LOGIN_ERROR, OUTDATED)
-  status          String
-  /// Mensagem do último erro de sincronização/conexão
-  lastError       String?
-  lastSyncAt      DateTime?
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-
-  user     User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  accounts BankAccountLink[]
-
-  @@index([userId])
-}
-
-/// Conta do banco conectado e a conta do FinTrack que recebe os lançamentos dela.
-model BankAccountLink {
-  id                String    @id @default(uuid())
-  connectionId      String
-  externalAccountId String    @unique
-  name              String
-  /// CHECKING_ACCOUNT, SAVINGS_ACCOUNT ou CREDIT_CARD
-  subtype           String
-  number            String?
-  /// Saldo informado pelo banco na última sincronização (centavos)
-  bankBalance       Int?
-  /// Conta do FinTrack que recebe os lançamentos; nula = conta ignorada
-  accountId         String?
-  lastSyncAt        DateTime?
-  createdAt         DateTime  @default(now())
-
-  connection BankConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
-  account    Account?       @relation(fields: [accountId], references: [id], onDelete: SetNull)
-
-  @@index([connectionId])
-  @@index([accountId])
 }
