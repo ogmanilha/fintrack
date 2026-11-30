@@ -26,7 +26,7 @@ services:
       CORS_ORIGIN: http://localhost:8080
       # Em produção real, sirva via HTTPS; aqui o cookie não pode ser "secure" em http://localhost
       COOKIE_SECURE: 'false'
-      # Push (opcional): gere com `npm run vapid:generate --prefix api` e exporte antes do `docker compose up`
+      # Push: vazias = chaves geradas e guardadas no banco; para usar as suas, exporte antes do `docker compose up`
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}

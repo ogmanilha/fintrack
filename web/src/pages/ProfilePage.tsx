@@ -13,7 +13,7 @@ import {
   browserNotificationsSupported, isBrowserNotifyEnabled, setBrowserNotifyEnabled,
 } from '@/lib/notifications'
 import { currentSubscription, disablePush, enablePush, isPushActive, pushSupported, serverPushKey } from '@/lib/push'
-import { promptInstall } from '@/lib/pwa'
+import { isIos, promptInstall } from '@/lib/pwa'
 import { useCanInstall, useStandalone } from '@/hooks/usePwa'
 import { Button } from '@/components/ui/Button'
 import { Field, Input, Select } from '@/components/ui/Field'
@@ -36,6 +36,7 @@ const DAY_OPTIONS = [0, 1, 2, 3, 5, 7, 10, 15, 30]
  *  - senão, notificações do navegador enquanto o app estiver aberto em uma aba.
  */
 function DeviceNotifications() {
+  const standalone = useStandalone()
   const support = useQuery({
     queryKey: ['push-support'],
     queryFn: async () => {
@@ -46,6 +47,18 @@ function DeviceNotifications() {
   })
 
   if (support.isLoading) return <p className="text-sm text-slate-500">Verificando suporte a notificações…</p>
+  // No iPhone, o Safari só libera push para o app instalado na Tela de Início
+  if (!support.data?.key && isIos() && !standalone) {
+    return (
+      <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900 dark:border-sky-900/50 dark:bg-sky-500/10 dark:text-sky-200" data-testid="ios-push-hint">
+        <p className="font-medium">No iPhone, as notificações push funcionam com o app instalado</p>
+        <p className="mt-1">
+          Toque em <strong>Compartilhar</strong> → <strong>Adicionar à Tela de Início</strong>, abra o FinTrack pelo ícone, entre na sua conta e
+          volte aqui para ativar. Requer iOS 16.4 ou mais recente.
+        </p>
+      </div>
+    )
+  }
   return support.data?.key ? <PushToggle publicKey={support.data.key} subscribed={support.data.subscribed} /> : <TabNotificationsToggle />
 }
 
@@ -189,7 +202,9 @@ function AppInstallSection() {
             </Button>
           ) : (
             <p className="text-xs text-slate-500">
-              Se o botão de instalação não aparecer, use “Instalar app” ou “Adicionar à tela inicial” no menu do navegador.
+              {isIos()
+                ? 'No iPhone/iPad: no Safari, toque em Compartilhar → “Adicionar à Tela de Início”.'
+                : 'Se o botão de instalação não aparecer, use “Instalar app” ou “Adicionar à tela inicial” no menu do navegador.'}
             </p>
           )}
         </>

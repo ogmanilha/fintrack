@@ -47,3 +47,7 @@ export async function promptInstall() {
   notify()
   return outcome === 'accepted'
 }
+
+/** iPhone/iPad (o iPadOS se apresenta como Mac, mas tem tela de toque). */
+export const isIos = () =>
+  /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)

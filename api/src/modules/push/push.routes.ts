@@ -15,7 +15,7 @@ export const unsubscribeSchema = z.object({ endpoint: z.string().url().max(2000)
 export const pushRoutes = Router();
 
 pushRoutes.get('/public-key', (_req, res) => {
-  res.json({ enabled: service.pushEnabled(), publicKey: service.pushEnabled() ? env.VAPID_PUBLIC_KEY : null });
+  res.json({ enabled: service.pushEnabled(), publicKey: service.pushPublicKey() });
 });
 
 pushRoutes.get('/subscriptions', async (req, res) => {

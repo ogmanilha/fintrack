@@ -17,10 +17,18 @@ const envSchema = z.object({
   APP_TIMEZONE: z.string().default('America/Sao_Paulo'),
   /** Intervalo do job que atualiza as notificações (minutos; 0 desliga). */
   NOTIFICATIONS_JOB_MINUTES: z.coerce.number().int().min(0).default(60),
-  /** Web Push (opcional): gere com `npm run vapid:generate`. Sem as chaves, o push fica desativado. */
+  /**
+   * Web Push. Com as chaves definidas, elas são usadas; sem elas (e VAPID_AUTO_GENERATE=true),
+   * o servidor gera um par na primeira inicialização e guarda no banco — o push funciona sem configuração.
+   */
   VAPID_PUBLIC_KEY: z.string().optional(),
   VAPID_PRIVATE_KEY: z.string().optional(),
-  VAPID_SUBJECT: z.string().default('mailto:admin@example.com'),
+  VAPID_AUTO_GENERATE: z.enum(['true', 'false']).default('true'),
+  /** Contato exigido pelos serviços de push (mailto: ou https:). Padrão: o endereço público do app. */
+  VAPID_SUBJECT: z.string().optional(),
+  /** Endereço público do app (no Render, RENDER_EXTERNAL_URL é definido automaticamente). */
+  PUBLIC_URL: z.string().url().optional(),
+  RENDER_EXTERNAL_URL: z.string().url().optional(),
   /** Pasta com a build do frontend (web/dist). Se definida, a API também serve o app (deploy em um único serviço). */
   STATIC_DIR: z.string().optional(),
   /**

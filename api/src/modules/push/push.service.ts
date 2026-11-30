@@ -3,18 +3,68 @@ import { env } from '../../config/env.js';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../lib/errors.js';
 
-let enabled = Boolean(env.VAPID_PUBLIC_KEY?.trim() && env.VAPID_PRIVATE_KEY?.trim());
-if (enabled) {
+export interface VapidKeys {
+  publicKey: string;
+  privateKey: string;
+}
+
+let enabled = false;
+let publicKey: string | null = null;
+
+/** Contato enviado aos serviços de push. A Apple exige `mailto:` ou `https:` válido. */
+function vapidSubject() {
+  return env.VAPID_SUBJECT?.trim() || env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || 'mailto:admin@example.com';
+}
+
+function applyKeys(keys: VapidKeys) {
   try {
-    webpush.setVapidDetails(env.VAPID_SUBJECT, env.VAPID_PUBLIC_KEY!.trim(), env.VAPID_PRIVATE_KEY!.trim());
+    webpush.setVapidDetails(vapidSubject(), keys.publicKey, keys.privateKey);
+    enabled = true;
+    publicKey = keys.publicKey;
   } catch (err) {
     // Chaves inválidas não derrubam o servidor: o push só fica desativado
     enabled = false;
+    publicKey = null;
     console.warn('Chaves VAPID inválidas — notificações push desativadas:', (err as Error).message);
   }
+  return enabled;
+}
+
+const envKeys = (): VapidKeys | null => {
+  const pub = env.VAPID_PUBLIC_KEY?.trim();
+  const priv = env.VAPID_PRIVATE_KEY?.trim();
+  return pub && priv ? { publicKey: pub, privateKey: priv } : null;
+};
+
+// Chaves do ambiente valem desde a importação (a app de testes não passa por initPush)
+const fromEnv = envKeys();
+if (fromEnv) applyKeys(fromEnv);
+
+const VAPID_SETTING = 'vapid-keys';
+
+/**
+ * Chaves guardadas no banco; gera e grava um par novo na primeira vez.
+ * Seguro com várias instâncias subindo juntas: só a primeira gravação vale e todas leem a mesma.
+ */
+export async function storedVapidKeys(): Promise<VapidKeys> {
+  const existing = await prisma.appSetting.findUnique({ where: { key: VAPID_SETTING } });
+  if (!existing) {
+    const generated = webpush.generateVAPIDKeys();
+    await prisma.appSetting.createMany({ data: [{ key: VAPID_SETTING, value: JSON.stringify(generated) }], skipDuplicates: true });
+  }
+  const row = existing ?? (await prisma.appSetting.findUniqueOrThrow({ where: { key: VAPID_SETTING } }));
+  return JSON.parse(row.value) as VapidKeys;
+}
+
+/** Chamado na inicialização do servidor: sem chaves no ambiente, usa (ou cria) as do banco. */
+export async function initPush(): Promise<{ enabled: boolean; source: 'env' | 'database' | 'none' }> {
+  if (fromEnv) return { enabled, source: 'env' };
+  if (env.VAPID_AUTO_GENERATE !== 'true') return { enabled: false, source: 'none' };
+  return { enabled: applyKeys(await storedVapidKeys()), source: 'database' };
 }
 
 export const pushEnabled = () => enabled;
+export const pushPublicKey = () => (enabled ? publicKey : null);
 
 export interface PushPayload {
   title: string;

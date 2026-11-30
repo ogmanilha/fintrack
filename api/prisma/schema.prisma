@@ -258,6 +258,14 @@ model CategoryRule {
   @@index([userId])
 }
 
+/// Configurações do servidor guardadas no banco (ex.: chaves VAPID geradas automaticamente).
+model AppSetting {
+  key       String   @id
+  value     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 /// Assinatura Web Push de um navegador/dispositivo do usuário.
 model PushSubscription {
   id         String    @id @default(uuid())

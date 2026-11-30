@@ -122,7 +122,7 @@ fintrack/
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ogmanilha/fintrack)
 
-O [`render.yaml`](render.yaml) cria um Postgres e **um único serviço web**: a API serve também o frontend compilado (`STATIC_DIR`), então app e API ficam no mesmo endereço e o cookie de sessão funciona sem configuração entre domínios. A cada inicialização o serviço aplica as migrations e **recria a conta demo** — no plano gratuito ele hiberna sem uso, então quem chega encontra a demo limpa. Os segredos JWT são gerados pelo Render; as chaves de push (opcionais) são preenchidas no painel.
+O [`render.yaml`](render.yaml) cria um Postgres e **um único serviço web**: a API serve também o frontend compilado (`STATIC_DIR`), então app e API ficam no mesmo endereço e o cookie de sessão funciona sem configuração entre domínios. A cada inicialização o serviço aplica as migrations e **recria a conta demo** — no plano gratuito ele hiberna sem uso, então quem chega encontra a demo limpa. Os segredos JWT são gerados pelo Render e as chaves de push são geradas pelo próprio app na primeira inicialização (guardadas no banco) — nada a preencher no painel.
 
 Limitações do plano gratuito do Render: o serviço hiberna após ~15 min sem acesso (o primeiro acesso depois disso leva ~1 min) e o Postgres gratuito expira após 30 dias — para algo permanente, use um banco externo (ex.: Neon) definindo `DATABASE_URL` manualmente.
 
@@ -166,15 +166,15 @@ npm run dev:web
 
 Acesse **http://localhost:5173** (o Vite faz proxy de `/api` para `http://localhost:3333`).
 
-### Notificações push (opcional)
+### Notificações push
 
-Gere um par de chaves VAPID e coloque em `api/.env` (no Docker, exporte as variáveis antes do `docker compose up`):
+Funcionam sem configuração: na primeira inicialização, se `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` estiverem vazias, a API gera um par de chaves VAPID e guarda no banco (tabela `AppSetting`), reaproveitando-o nos reinícios. Para usar chaves próprias, gere e coloque em `api/.env` (no Docker, exporte antes do `docker compose up`); para desligar a geração, use `VAPID_AUTO_GENERATE=false`.
 
 ```bash
 npm run vapid:generate --prefix api
 ```
 
-O service worker só é registrado na **build de produção** (`npm run build --prefix web && npx --prefix web vite preview`, ou o Docker) e o push exige **HTTPS** fora de `localhost`. Sem as chaves, o app usa notificações do navegador enquanto estiver aberto. Os alertas novos são enviados pelo job periódico (`NOTIFICATIONS_JOB_MINUTES`, padrão 60).
+O service worker só é registrado na **build de produção** (`npm run build --prefix web && npx --prefix web vite preview`, ou o Docker) e o push exige **HTTPS** fora de `localhost`. No **iPhone/iPad** (iOS 16.4+), o push só funciona com o app adicionado à Tela de Início pelo Safari — o perfil mostra o passo a passo. Sem push, o app usa notificações do navegador enquanto estiver aberto. Os alertas novos são enviados pelo job periódico (`NOTIFICATIONS_JOB_MINUTES`, padrão 60).
 
 ### Testes
 
@@ -278,7 +278,7 @@ curl -X POST http://localhost:3333/api/transactions \
 
 ## 🧪 Testes
 
-**API — 121 testes** (integração com banco real + unitários das regras puras):
+**API — 125 testes** (integração com banco real + unitários das regras puras):
 - **Autenticação e segurança:** cadastro, login, validação de senha, rotação e reuso de refresh token, logout, troca de senha, isolamento entre usuários
 - **Finanças:** saldos com transferências e pendentes, regras de lançamentos, parcelamento (31/jan → 28/fev, distribuição de centavos), filtros, paginação, ordenação, CSV, orçamentos, metas e dashboard
 - **Importação:** 40 casos de parsing (valores, datas, aspas, extratos de bancos diferentes, OFX SGML/XML), prévia, sugestão de categoria, duplicados, reimportação idempotente, mapeamento manual e limites
@@ -287,10 +287,10 @@ curl -X POST http://localhost:3333/api/transactions \
 - **Relatórios:** totais e variação anual, categorias por mês, média do ano corrente, comparação de meses e anos
 - **Faturas:** ciclo (fechamento no mesmo mês ou no seguinte, virada de ano), compras na borda do fechamento, estornos, parcelas, status, pagamento total/parcial e validações
 - **Alertas:** orçamento no percentual configurado → estourado → resolvido ao aumentar o limite; só o mês atual; saldo previsto negativo com valor atualizado sem duplicar e resolvido ao agendar receita; preferências e textos do push
-- **Notificações e push:** janela de antecedência, contas e faturas, idempotência com sincronizações concorrentes, envio único, resumo, assinaturas expiradas (410) e falhas de rede (com `web-push` simulado)
+- **Notificações e push:** janela de antecedência, contas e faturas, idempotência com sincronizações concorrentes, envio único, resumo, assinaturas expiradas (410) e falhas de rede (com `web-push` simulado); chaves VAPID do ambiente ou geradas e guardadas no banco, estáveis entre reinícios e entre instâncias subindo juntas
 - **Documentação:** especificação OpenAPI validada, segurança das rotas e exemplos executáveis
 
-**End-to-end (Playwright) — 66 testes:**
+**End-to-end (Playwright) — 67 testes:**
 - **Autenticação:** cadastro, validação de formulário, login, erro de senha, sessão mantida após recarregar, logout, proteção de rotas e 404
 - **Dashboard:** indicadores, gráficos, orçamentos, navegação entre meses, tema escuro persistente e link para o Swagger
 - **Lançamentos:** criação pelo dashboard, validação, parcelamento com exclusão da série, filtros e busca refletidos na URL, edição, alternância de situação, ordenação e download do CSV
@@ -303,7 +303,7 @@ curl -X POST http://localhost:3333/api/transactions \
 - **Regras:** criação com simulação, recategorização dos existentes, aplicar depois, editar e excluir; sugestão no formulário sem sobrescrever a escolha do usuário; regra criada pela prévia da importação
 - **Importação:** OFX com revisão (editar descrição, trocar categoria, desmarcar) e reenvio sem duplicar; CSV com mapeamento manual de colunas; fatura de cartão com inversão de sinais; arquivo em windows-1252; avisos de linhas ignoradas
 - **Notificações:** contador no sino, aviso no dashboard, pagar pela notificação, marcar como lidas, abrir o lançamento, fechar com Esc/clique fora, preferências de antecedência e notificações do navegador sem repetição
-- **PWA e push:** manifest e ícones, abrir offline pelo cache e retomar quando a rede volta, aviso de conexão perdida, botão de instalar, ativar/desativar push e **mensagem push entregue ao service worker** (via protocolo do Chrome) exibindo a notificação
+- **PWA e push:** manifest e ícones, abrir offline pelo cache e retomar quando a rede volta, aviso de conexão perdida, botão de instalar, ativar/desativar push e **mensagem push entregue ao service worker** (via protocolo do Chrome) exibindo a notificação; instruções de instalação para push no Safari do iPhone
 - **Perfil:** troca de nome, troca de senha e exclusão de conta
 - **Mobile (Pixel 7):** sem rolagem horizontal em nenhuma página, menu lateral, lista no lugar da tabela, importação pelo celular e painel de notificações
 

@@ -41,7 +41,8 @@ services:
         generateValue: true
       - key: APP_TIMEZONE
         value: America/Sao_Paulo
-      # Push é opcional: gere com `npm run vapid:generate --prefix api` e preencha no painel do Render
+      # Push funciona sem configuração: sem estas chaves, o servidor gera um par e guarda no banco.
+      # Preencha só se quiser usar chaves próprias (npm run vapid:generate --prefix api).
       - key: VAPID_PUBLIC_KEY
         sync: false
       - key: VAPID_PRIVATE_KEY
